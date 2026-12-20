@@ -1,0 +1,32 @@
+# Builds the plugin and runs the smoke test (tests/smoke.sh) on every push to main and on pull requests.
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # Jellyfin version the plugin is built against and tested with
+  JELLYFIN_IMAGE: jellyfin/jellyfin:12.4
+  TARGET_ABI: 12.4.0.0
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the Jellyfin reference DLLs
+        run: |
+          docker pull -q "$JELLYFIN_IMAGE"
+          docker create --name jellyfin "$JELLYFIN_IMAGE"
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Smoke test
+        run: ./tests/smoke.sh

@@ -1,0 +1,9 @@
+# build output and restored packages
+bin/
+obj/
+out/
+.nuget/
+# reference DLLs copied from the Jellyfin server by build.sh
+lib/
+__pycache__/
+*.pyc

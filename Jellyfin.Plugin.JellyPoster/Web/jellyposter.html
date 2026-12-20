@@ -1,0 +1,1803 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <title>JellyPoster</title>
+</head>
+<body>
+<div id="JellyPosterPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox,emby-textarea,emby-select">
+<div data-role="content">
+<div class="content-primary">
+<style>
+/* Farben folgen dem Jellyfin-Theme: Flächen in neutralem Grau mit Transparenz (passt auf hell und dunkel), Akzent und Hintergrund
+   liest das Skript aus dem Theme (--pp-accent, --pp-bg, --pp-fg); Schrift auf Bildern ist immer weiß. */
+#JellyPosterPage{--pp-accent:#00a4dc;--pp-bg:#101010;--pp-fg:#fff;--pp-s1:rgba(128,128,128,.1);--pp-s2:rgba(128,128,128,.2);--pp-s3:rgba(128,128,128,.3);--pp-line:rgba(128,128,128,.35)}
+#JellyPosterPage .pp-head{display:flex;flex-wrap:wrap;align-items:center;gap:.6em;justify-content:space-between;margin-bottom:.4em}
+#JellyPosterPage .pp-head h2{margin:0}
+#JellyPosterPage .pp-actions{display:flex;flex-wrap:wrap;gap:.5em;align-items:center}
+#JellyPosterPage .pp-btn{display:inline-flex;align-items:center;justify-content:center;gap:.35em;padding:.55em 1em;border-radius:.3em;border:0;cursor:pointer;font:inherit;background:var(--pp-s2);color:inherit;text-decoration:none;line-height:1.2}
+#JellyPosterPage .pp-btn:hover{background:var(--pp-s3)}
+#JellyPosterPage .pp-btn.pp-primary{background:var(--pp-accent);color:#fff}
+#JellyPosterPage .pp-btn.pp-primary:hover{filter:brightness(1.1)}
+#JellyPosterPage .pp-btn.pp-small{padding:.4em .75em;font-size:.88em}
+#JellyPosterPage .pp-btn[disabled]{opacity:.45;cursor:default;filter:none}
+#JellyPosterPage .pp-btn .material-icons,#JellyPosterPage .pp-ext{font-size:1.15em;line-height:1}
+#JellyPosterPage .pp-ext{vertical-align:-.2em;margin-left:.15em;font-size:1em}
+#JellyPosterPage .pp-hint{opacity:.75;font-size:.9em;margin:.2em 0 1em}
+#JellyPosterPage .pp-filter{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:.6em 0 .4em}
+#JellyPosterPage .pp-filter input[type=search],#JellyPosterPage .pp-input,#JellyPosterPage .pp-account input{flex:1;min-width:12em;padding:.55em .7em;border-radius:.3em;border:1px solid var(--pp-line);background:var(--pp-s1);color:inherit;font:inherit}
+#JellyPosterPage select{padding:.5em .6em;border-radius:.3em;border:1px solid var(--pp-line);background:var(--pp-s1);color:inherit;font:inherit}
+#JellyPosterPage select option{background:var(--pp-bg);color:var(--pp-fg)}
+#JellyPosterPage input:focus-visible,#JellyPosterPage select:focus-visible,#JellyPosterPage button:focus-visible,#JellyPosterPage a:focus-visible,#JellyPosterPage summary:focus-visible,#JellyPosterPage .pp-click:focus-visible{outline:2px solid var(--pp-accent);outline-offset:2px}
+#JellyPosterPage .pp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1em}
+#JellyPosterPage .pp-grid.pp-small{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:.7em}
+#JellyPosterPage .pp-card{background:var(--pp-s1);border-radius:.4em;overflow:hidden;display:flex;flex-direction:column;position:relative}
+#JellyPosterPage .pp-card.pp-click{cursor:pointer}
+#JellyPosterPage .pp-card.pp-click:hover{background:var(--pp-s2)}
+#JellyPosterPage .pp-card img,#JellyPosterPage .pp-noimg{width:100%;aspect-ratio:2/3;object-fit:cover;background:var(--pp-s2);display:block}
+#JellyPosterPage .pp-noimg{display:flex;align-items:center;justify-content:center;font-size:.8em;opacity:.7;text-align:center}
+#JellyPosterPage .pp-meta{padding:.5em .6em .7em;font-size:.88em;line-height:1.35}
+#JellyPosterPage .pp-title{font-weight:600}
+#JellyPosterPage .pp-sub{opacity:.7}
+#JellyPosterPage .pp-badges{display:flex;flex-wrap:wrap;gap:.3em;margin-top:.35em}
+#JellyPosterPage .pp-badge{font-size:.78em;padding:.1em .45em;border-radius:1em;background:var(--pp-s2);white-space:nowrap}
+#JellyPosterPage .pp-badge.pp-open{background:var(--pp-accent);color:#fff}
+#JellyPosterPage .pp-badge.pp-done{background:rgba(70,170,90,.35)}
+#JellyPosterPage .pp-badge.pp-warn{background:rgba(220,150,40,.35)}
+#JellyPosterPage .pp-dot{display:inline-block;width:.6em;height:.6em;border-radius:50%;margin-right:.35em;vertical-align:baseline}
+#JellyPosterPage .pp-dot.einheitlich,#JellyPosterPage .pp-dot.gemischt{background:#46aa5a}
+#JellyPosterPage .pp-dot.luecke{background:#dc9628}
+#JellyPosterPage .pp-dot.ohne{background:rgba(128,128,128,.6)}
+#JellyPosterPage .pp-miss{font-size:.8em;opacity:.75;margin-top:.25em}
+#JellyPosterPage .pp-chips{display:flex;flex-wrap:wrap;gap:.4em;align-items:center;margin:.4em 0 .6em}
+#JellyPosterPage .pp-chip{background:var(--pp-s2);border:0;border-radius:1em;padding:.35em .85em;color:inherit;cursor:pointer;font:inherit;font-size:.88em;white-space:nowrap}
+#JellyPosterPage .pp-chip:hover{background:var(--pp-s3)}
+#JellyPosterPage .pp-chip.pp-on{background:var(--pp-accent);color:#fff}
+#JellyPosterPage .pp-link{background:none;border:0;padding:0;color:var(--pp-accent);cursor:pointer;font:inherit;text-decoration:none}
+#JellyPosterPage .pp-link:hover{text-decoration:underline}
+#JellyPosterPage .pp-links{display:flex;flex-wrap:wrap;gap:.3em .9em;font-size:.82em;margin-top:.35em;align-items:center}
+#JellyPosterPage .pp-empty{opacity:.7;padding:1.5em 0;text-align:center}
+#JellyPosterPage .pp-note{background:rgba(220,150,40,.15);border-radius:.3em;padding:.6em .9em;font-size:.9em;margin:.6em 0}
+#JellyPosterPage .pp-ok{background:rgba(70,170,90,.15)}
+#JellyPosterPage .pp-account{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;background:var(--pp-s1);border-radius:.4em;padding:.6em .9em;margin-bottom:1em;font-size:.92em}
+#JellyPosterPage .pp-account form{display:flex;flex-wrap:wrap;gap:.5em;align-items:center;width:100%}
+#JellyPosterPage .pp-account input{flex:0 1 auto;min-width:10em}
+#JellyPosterPage .pp-ihead{display:flex;gap:1em;align-items:flex-start;margin:.6em 0 1em}
+#JellyPosterPage .pp-ihead img,#JellyPosterPage .pp-ihead .pp-noimg{width:110px;flex:none;border-radius:.3em}
+#JellyPosterPage h3.pp-h{margin:1.6em 0 .3em;font-size:1.1em;display:flex;flex-wrap:wrap;align-items:center;gap:.6em}
+#JellyPosterPage .pp-heart{position:absolute;right:.35em;top:.35em;width:2.1em;height:2.1em;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;z-index:2}
+#JellyPosterPage .pp-heart .material-icons{font-size:1.25em}
+#JellyPosterPage .pp-heart.pp-liked{color:#ff4d6d}
+#JellyPosterPage .pp-heart.pp-off{opacity:.55}
+#JellyPosterPage .pp-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.9em}
+#JellyPosterPage .pp-tile{background:var(--pp-s1);border-radius:.4em;padding:.55em;border:2px solid transparent;display:flex;flex-direction:column;gap:.45em}
+#JellyPosterPage .pp-tile.pp-sel{border-color:var(--pp-accent);background:rgba(0,164,220,.1)}
+#JellyPosterPage .pp-lrows{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:.5em;margin:.5em 0}
+#JellyPosterPage .pp-tile.pp-lrow{flex-direction:row;gap:.6em;align-items:flex-start;padding:.45em}
+#JellyPosterPage .pp-lthumbs{display:flex;gap:.3em;flex:none}
+#JellyPosterPage .pp-lthumbs figure{margin:0;width:60px;position:relative}
+#JellyPosterPage .pp-lthumbs img,#JellyPosterPage .pp-lthumbs figure.pp-none{width:60px;height:90px;object-fit:cover;border-radius:.25em;display:flex;padding:0}
+#JellyPosterPage .pp-lthumbs figcaption{position:absolute;left:0;right:0;bottom:0;font-size:.62em;text-align:center;background:rgba(0,0,0,.6);color:#fff;border-radius:0 0 .25em .25em}
+#JellyPosterPage .pp-ltext{flex:1;min-width:0;display:flex;flex-direction:column;gap:.15em;font-size:.95em}
+#JellyPosterPage .pp-ltext .pp-row{font-size:1em}
+#JellyPosterPage .pp-ltext>.pp-sub{font-size:.85em}
+#JellyPosterPage .pp-ltext .pp-links{margin-top:.15em}
+#JellyPosterPage .pp-pair{display:grid;grid-template-columns:1fr 1fr;gap:.4em}
+#JellyPosterPage figure{margin:0;position:relative}
+#JellyPosterPage figure img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:.25em;background:var(--pp-s2);display:block}
+#JellyPosterPage figure.pp-zoom img{cursor:zoom-in}
+#JellyPosterPage figcaption{position:absolute;left:.3em;bottom:.3em;font-size:.72em;padding:.05em .4em;border-radius:.2em;background:rgba(0,0,0,.65);color:#fff}
+#JellyPosterPage figure.pp-none{display:flex;align-items:center;justify-content:center;aspect-ratio:2/3;border-radius:.25em;background:var(--pp-s1);font-size:.8em;opacity:.8;text-align:center;padding:.4em}
+#JellyPosterPage .pp-row{display:flex;align-items:flex-start;gap:.45em;font-size:.88em;line-height:1.3}
+#JellyPosterPage .pp-row input[type=checkbox]{width:1.2em;height:1.2em;margin:.05em 0 0;flex:none;accent-color:var(--pp-accent)}
+#JellyPosterPage label.pp-row{cursor:pointer}
+#JellyPosterPage .pp-bar[hidden]{display:none}
+/* Jellyfin setzt ab 50em overflow:hidden auf den Inhaltsrahmen – das hebt position:sticky der Leisten auf; clip schneidet seitlich gleich ab, ohne Scroll-Container */
+#JellyPosterPage.type-interior>div[data-role=content]{overflow-x:clip;overflow-y:visible}
+#JellyPosterPage .pp-bar{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:.6em;align-items:center;justify-content:space-between;padding:.7em .8em;margin-top:1em;background-color:var(--pp-bg);background-image:linear-gradient(var(--pp-s1),var(--pp-s1));box-shadow:0 -1px 0 var(--pp-line),0 -6px 18px rgba(0,0,0,.18);border-radius:.4em .4em 0 0}
+#JellyPosterPage .pp-overlay{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
+#JellyPosterPage .pp-overlay img{max-width:92vw;max-height:92vh;border-radius:.3em}
+#JellyPosterPage .pp-map{display:grid;grid-template-columns:auto minmax(0,22em);gap:.4em 1em;align-items:center;margin:.6em 0}
+/* Reiter wie in Jellyfin (Schrift 600, inaktiv gedämpft), aktiver mit Akzentlinie */
+#JellyPosterPage .pp-tabbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 1em;border-bottom:1px solid var(--pp-line);margin:0 0 1em}
+#JellyPosterPage .pp-tabs{display:flex}
+#JellyPosterPage .pp-tab{background:none;border:0;border-bottom:3px solid transparent;margin:0 0 -1px;padding:.8em 1em .65em;font:inherit;font-weight:600;color:inherit;opacity:.7;cursor:pointer}
+#JellyPosterPage .pp-tab:first-child{padding-left:.1em}
+#JellyPosterPage .pp-tab[aria-selected=false]:hover{opacity:1;color:var(--pp-accent)}
+#JellyPosterPage .pp-tab[aria-selected=true]{opacity:1;border-bottom-color:var(--pp-accent)}
+#JellyPosterPage .pp-tab:focus-visible{outline:2px solid var(--pp-accent);outline-offset:-2px}
+#JellyPosterPage .pp-tabbar #ppStats{padding:.4em 0}
+#JellyPosterPage #ppAccountSet>h3:first-child,#JellyPosterPage #ppAccountSet:empty+h3{margin-top:0!important}
+#JellyPosterPage details.pp-adv summary{cursor:pointer;font-weight:600}
+#JellyPosterPage .pp-form{margin-top:1.4em}
+#JellyPosterPage .pp-form textarea{display:block;width:100%;box-sizing:border-box;padding:.55em .7em;border-radius:.3em;border:1px solid var(--pp-line);background:var(--pp-s1);color:inherit;font-family:monospace;font-size:1rem;min-height:8.5em;resize:vertical;line-height:1.4}
+#JellyPosterPage .pp-mem{display:flex;align-items:center;gap:.5em;padding:.3em 0;border-bottom:1px solid var(--pp-line)}
+#JellyPosterPage .pp-mem>div{flex:1;min-width:0}
+#JellyPosterPage .pp-mem .pp-link{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+#JellyPosterPage .pp-mem .pp-sub{display:block;font-size:.85em}
+#JellyPosterPage .pp-icon{flex:none;background:none;border:0;color:inherit;opacity:.6;cursor:pointer;padding:.35em;border-radius:50%;line-height:0}
+#JellyPosterPage .pp-icon:hover,#JellyPosterPage .pp-icon:focus-visible{opacity:1;background:var(--pp-s2)}
+#JellyPosterPage .pp-icon .material-icons{font-size:1.25em}
+#JellyPosterPage .pp-x{position:absolute;right:.25em;bottom:.3em;background:none;border:0;color:inherit;opacity:.55;cursor:pointer;font-size:1.05em;padding:.15em .35em;line-height:1}
+#JellyPosterPage .pp-x:hover{opacity:1}
+#JellyPosterPage details.pp-fold{margin-top:1.4em;border-top:1px solid var(--pp-line);padding-top:.5em}
+#JellyPosterPage details.pp-fold>summary{cursor:pointer;font-weight:600;font-size:1.05em;padding:.35em 0}
+#JellyPosterPage details.pp-fold>summary .pp-sub{font-weight:normal;font-size:.8em}
+#JellyPosterPage .pp-tpline{margin:1.2em 0 .3em;line-height:1.5}
+#JellyPosterPage .pp-back{display:inline-flex;align-items:center;gap:.2em;font-size:1em;padding:.3em 0}
+#JellyPosterPage .pp-back .material-icons{font-size:1.25em}
+#JellyPosterPage details.pp-outside{margin:.2em 0 1em}
+#JellyPosterPage details.pp-outside>summary{cursor:pointer;opacity:.75;font-size:.9em}
+#JellyPosterPage details.pp-outside>.pp-sub{margin-top:.4em;line-height:1.5}
+/* Handy: drei Poster nebeneinander wie in Jellyfin, Filter als wischbare Zeile, größere Tippflächen */
+@media (max-width:600px){
+#JellyPosterPage .pp-grid,#JellyPosterPage .pp-grid.pp-small{grid-template-columns:repeat(3,minmax(0,1fr));gap:.55em}
+#JellyPosterPage .pp-grid .pp-meta{font-size:.76em;padding:.4em .45em .55em}
+#JellyPosterPage .pp-grid .pp-badge{font-size:.85em}
+#JellyPosterPage .pp-heart{width:1.9em;height:1.9em}
+#JellyPosterPage #ppKinds,#JellyPosterPage #ppStatus{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:.1em}
+#JellyPosterPage #ppKinds::-webkit-scrollbar,#JellyPosterPage #ppStatus::-webkit-scrollbar{display:none}
+#JellyPosterPage .pp-chip{flex:none}
+#JellyPosterPage .pp-map{grid-template-columns:1fr}
+#JellyPosterPage .pp-maphead{display:none}
+#JellyPosterPage .pp-lrows{grid-template-columns:1fr}
+}
+@media (pointer:coarse){
+#JellyPosterPage .pp-links .pp-link,#JellyPosterPage .pp-links .pp-btn{min-height:2.5em;display:inline-flex;align-items:center}
+#JellyPosterPage .pp-row input[type=checkbox]{width:1.45em;height:1.45em}
+#JellyPosterPage .pp-x{font-size:1.25em;padding:.3em .45em}
+#JellyPosterPage .pp-back{min-height:2.5em}
+#JellyPosterPage .pp-icon{padding:.55em}
+}
+</style>
+
+<div class="pp-tabbar" id="ppTabBar">
+    <div class="pp-tabs" role="tablist" id="ppTabs">
+        <button type="button" role="tab" class="pp-tab" id="ppTabLib" data-tab="lib" aria-controls="ppLib" aria-selected="true"><span data-i18n="lib.title">Poster</span></button>
+        <button type="button" role="tab" class="pp-tab" id="ppTabCfg" data-tab="cfg" aria-controls="ppCfg" aria-selected="false" tabindex="-1"><span data-i18n="settings.title">Einstellungen</span></button>
+    </div>
+    <span class="pp-sub" id="ppStats"></span>
+</div>
+<div class="pp-account" id="ppAccount"></div>
+<div id="ppJobs"></div>
+
+<!-- Reiter Einstellungen -->
+<div id="ppCfg" role="tabpanel" aria-labelledby="ppTabCfg" style="display:none">
+    <div id="ppAccountSet"></div>
+    <h3 class="pp-h" style="margin-top:1.2em" data-i18n="settings.remembered">Gemerkte Sets</h3>
+    <div id="ppMemList"></div>
+    <div class="pp-filter"><input type="search" class="pp-input" id="ppSetUrlLib" placeholder="Set-Link oder -Nummer" aria-label="Set für die ganze Bibliothek öffnen" data-i18n-attr="placeholder:settings.setUrl;aria-label:settings.setUrlAria" autocomplete="off"><button type="button" class="pp-btn pp-small" id="ppSetUrlLibGo" data-i18n="common.openSet">Set öffnen</button></div>
+    <form id="ppSettingsForm" class="pp-form">
+        <h3 class="pp-h" style="margin:0 0 .8em" data-i18n="settings.automation">Automatik</h3>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+            <label><input is="emby-checkbox" type="checkbox" id="ppAutoSeasons"><span data-i18n="settings.autoNew">Sets automatisch auf Neuzugänge anwenden</span></label>
+            <div class="fieldDescription checkboxFieldDescription" data-i18n="settings.autoNewHelp">Neue Staffeln und Filme erhalten ihr Poster vom Ersteller der übrigen, neue Titel aus gemerkten Sets ihr Set-Poster.</div>
+        </div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+            <label><input is="emby-checkbox" type="checkbox" id="ppAutoGaps"><span data-i18n="settings.autoGaps">Auch ältere Lücken schließen</span></label>
+            <div class="fieldDescription checkboxFieldDescription" data-i18n="settings.autoGapsHelp">Fehlt ein Set-Poster schon länger, wird es heruntergeladen und angewendet, sobald der Ersteller es anbietet.</div>
+        </div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+            <label><input is="emby-checkbox" type="checkbox" id="ppProviderAuto"><span data-i18n="settings.provider">ThePosterDB auch beim Aktualisieren der Metadaten nutzen</span></label>
+            <div class="fieldDescription checkboxFieldDescription" data-i18n="settings.providerHelp">Jellyfin lädt fehlende Poster dann auch von ThePosterDB, wo es in der Bibliothek als Bildquelle aktiviert ist.</div>
+        </div>
+        <div class="inputContainer">
+            <label class="inputLabel inputLabelUnfocused" for="ppCreators" data-i18n="settings.creators">Bevorzugte Ersteller</label>
+            <input is="emby-input" type="text" id="ppCreators">
+            <div class="fieldDescription" data-i18n="settings.creatorsHelp">Durch Kommas getrennt. Sets dieser Ersteller sind mit „bevorzugt“ markiert.</div>
+        </div>
+        <div class="selectContainer">
+            <select is="emby-select" id="ppTpLang" label="Bevorzugte Sprache auf ThePosterDB" data-i18n-attr="label:settings.tpdbLang"></select>
+            <div class="fieldDescription" data-i18n="settings.tpdbLangHelp">Sets und Poster in dieser Sprache stehen oben und sind markiert. Dafür fragt das Plugin je Titel einmal zusätzlich bei ThePosterDB nach – nur, wenn es dort Poster in dieser Sprache gibt.</div>
+        </div>
+        <details class="pp-adv" style="margin:1.2em 0">
+            <summary data-i18n="settings.advanced">Erweitert</summary>
+            <div class="inputContainer" style="margin-top:1em">
+                <label class="inputLabel inputLabelUnfocused" for="ppUa" data-i18n="settings.ua">User-Agent für ThePosterDB</label>
+                <input is="emby-input" type="text" id="ppUa" placeholder="Mozilla/5.0 (Windows NT 10.0; Win64; x64) … Chrome/… Safari/537.36">
+                <div class="fieldDescription" data-i18n="settings.uaHelp">Leer lassen, um die Kennung eines aktuellen Chrome unter Windows zu verwenden.</div>
+            </div>
+            <div class="inputContainer">
+                <label class="inputLabel inputLabelUnfocused" for="ppAliases" data-i18n="settings.aliases">Zusätzliche Aliase</label>
+                <textarea is="emby-textarea" id="ppAliases" rows="5" placeholder="The Lord of the Rings Collection = Der Herr der Ringe Filmreihe" data-i18n-attr="placeholder:settings.aliasesExample"></textarea>
+                <div class="fieldDescription" data-i18n="settings.aliasesHelp">Nur nötig, wenn ein Set-Poster keinem Film zugeordnet wird. Eine Zeile je Alias: „Name auf ThePosterDB = Name in Jellyfin“.</div>
+            </div>
+        </details>
+        <button is="emby-button" type="submit" class="raised button-submit block" id="ppSave"><span data-i18n="common.save">Speichern</span></button>
+    </form>
+</div>
+
+<!-- Reiter Poster (Bibliothek) -->
+<div id="ppLib" role="tabpanel" aria-labelledby="ppTabLib">
+    <div class="pp-filter">
+        <input type="search" id="ppQ" placeholder="Titel suchen …" data-i18n-attr="placeholder:lib.search" autocomplete="off">
+        <select id="ppSort" aria-label="Sortieren nach" data-i18n-attr="aria-label:lib.sortBy"><option value="name" data-i18n="lib.sortName">Name</option><option value="added" data-i18n="lib.sortAdded">Zuletzt hinzugefügt</option></select>
+    </div>
+    <div class="pp-chips" id="ppKinds"></div>
+    <div class="pp-chips" id="ppStatus"></div>
+    <div class="pp-grid" id="ppGrid"></div>
+    <div id="ppMoreBox" style="text-align:center;margin:1.2em"></div>
+
+</div>
+
+<!-- Element -->
+<div id="ppItem" style="display:none"></div>
+
+<!-- Set -->
+<div id="ppSet" style="display:none"></div>
+
+<!-- Reihe: ein Ersteller für die ganze Sammlung -->
+<div id="ppRh" style="display:none"></div>
+
+</div>
+</div>
+
+<script type="text/javascript">
+(function () {
+    'use strict';
+    var PLUGIN_ID = '0fb34f9e-eb29-406f-8324-92274329468a';
+    // Jellyfin hält je Adresse eine eigene Kopie der Seite (z. B. mit ?item=) – an die eigene, noch nicht belegte binden
+    var page = (function () {
+        var own = document.currentScript && document.currentScript.closest ? document.currentScript.closest('#JellyPosterPage') : null;
+        if (own) { return own; }
+        var all = document.querySelectorAll('#JellyPosterPage');
+        for (var i = all.length - 1; i >= 0; i--) { if (!all[i].hasAttribute('data-pp-bound')) { return all[i]; } }
+        return all[all.length - 1];
+    })();
+    page.setAttribute('data-pp-bound', '1');
+    var $ = function (sel) { return page.querySelector(sel); };
+    var KINDS = ['', 'Serie', 'Film', 'Sammlung'];   // Werte vom Server; Anzeige über lib.kind.* bzw. kind.*
+    var STATI = ['alle', 'luecke', 'ohne', 'einheitlich', 'aus'];   // Anzeige über status.* (Tooltip status.*Tip)
+
+    var account;
+    var accountOpen = false;   // Anmeldeformular aufgeklappt
+    var lib = { data: null, stale: false, kind: 'Serie', status: 'alle', q: '', sort: 'name', show: 60 };
+    var it = null;   // Element-Ansicht
+    var st = null;   // Set-Ansicht
+    var rh = null;   // Reihen-Ansicht (ein Ersteller)
+    var cfg = false;   // Reiter Einstellungen offen
+    var token = 0;   // bricht laufende Prüfungen ab, wenn man weiterklickt
+
+    try {
+        var saved = JSON.parse(localStorage.getItem('pp-lib') || '{}');
+        if (saved.kind !== undefined) { lib.kind = saved.kind; }
+        if (saved.status) { lib.status = saved.status; }
+        if (saved.sort) { lib.sort = saved.sort; }
+    } catch (e) { }
+
+    // ---------- Hilfen ----------
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+    // ---------- Übersetzung: Localization/<Sprache>.json am Server, Sprache = Jellyfins Anzeigesprache, Rückfall Englisch ----------
+    // T(): reiner Text; H(): für HTML – der Text wird maskiert, die Werte setzt der Aufrufer bereits HTML-sicher ein.
+    // Mehrzahl: Werte mit „count“ wählen key_one/key_few/… nach Intl.PluralRules, sonst key_other.
+    var I18N = { want: null, lang: 'en', s: {}, rules: null, missing: {} };
+    function uiLang() { return String(document.documentElement.getAttribute('lang') || navigator.language || 'en').toLowerCase(); }
+    function pick(key, vars) {
+        var s = I18N.s, txt;
+        if (vars && typeof vars.count === 'number' && I18N.rules) {
+            txt = s[key + '_' + I18N.rules.select(vars.count)];
+            if (txt == null) { txt = s[key + '_other']; }
+        }
+        if (txt == null) { txt = s[key]; }
+        if (txt == null) {
+            if (!I18N.missing[key]) { I18N.missing[key] = true; console.warn('JellyPoster: missing translation ' + key); }
+            txt = key;
+        }
+        return txt;
+    }
+    function fill(txt, vars) {
+        return vars ? txt.replace(/\{\{(\w+)\}\}/g, function (m, n) { return vars[n] != null ? String(vars[n]) : m; }) : txt;
+    }
+    function T(key, vars) { return fill(pick(key, vars), vars); }
+    function H(key, vars) { return fill(esc(pick(key, vars)), vars); }
+    function loadStrings() {
+        var want = uiLang();
+        if (I18N.want === want) { return Promise.resolve(); }
+        return ApiClient.getJSON(ApiClient.getUrl('JellyPoster/Strings', { lang: want })).then(function (r) {
+            I18N.want = want;
+            I18N.lang = r.lang;
+            I18N.s = r.strings || {};
+            try { I18N.rules = new Intl.PluralRules(r.lang); } catch (e) { I18N.rules = new Intl.PluralRules('en'); }
+            applyStatic();
+        }, function () { });
+    }
+    function applyStatic() {
+        page.querySelectorAll('[data-i18n]').forEach(function (el) { el.textContent = T(el.getAttribute('data-i18n')); });
+        page.querySelectorAll('[data-i18n-attr]').forEach(function (el) {
+            el.getAttribute('data-i18n-attr').split(';').forEach(function (p) {
+                var i = p.indexOf(':'), name = p.slice(0, i), txt = T(p.slice(i + 1));
+                el.setAttribute(name, txt);
+                var lab = name === 'label' && el.id ? page.querySelector('label[for="' + el.id + '"]') : null;   // emby-select: Label aus dem Attribut
+                if (lab) { lab.textContent = txt; }
+            });
+        });
+        page.setAttribute('lang', I18N.lang);
+    }
+    function url(path, params) { return ApiClient.getUrl('JellyPoster/' + path, Object.assign({ lang: uiLang() }, params || {})); }
+    function getJson(path, params) { return ApiClient.getJSON(url(path, params)); }
+    function post(path, body) {
+        return ApiClient.ajax({ type: 'POST', url: url(path), data: JSON.stringify(body), contentType: 'application/json', dataType: 'json' });
+    }
+    function postQuiet(path, body) {
+        return ApiClient.ajax({ type: 'POST', url: url(path), data: JSON.stringify(body), contentType: 'application/json' });
+    }
+    // Erfolg: kurze Einblendung unten wie Jellyfins eigene (blockiert nichts); Fehler: Dialog zum Bestätigen
+    var lastToast = null;
+    function toast(msg) {
+        if (lastToast) { lastToast.remove(); }
+        var el = document.createElement('div');
+        el.className = 'toast';
+        el.setAttribute('role', 'status');
+        el.setAttribute('aria-live', 'polite');
+        el.textContent = msg;
+        document.body.appendChild(el);
+        if (getComputedStyle(el).position !== 'fixed') {
+            el.style.cssText = 'position:fixed;left:0;bottom:0;margin:1em;padding:1em 1.5em;border-radius:.15em;background:#303030;color:#fff;z-index:9999999;box-shadow:0 .07em .3em rgba(0,0,0,.37)';
+        }
+        el.style.maxWidth = 'min(36em, calc(100vw - 2em))';
+        el.style.boxSizing = 'border-box';
+        lastToast = el;
+        setTimeout(function () { el.classList.add('toastVisible'); }, 30);
+        setTimeout(function () {
+            el.classList.remove('toastVisible');
+            setTimeout(function () { el.remove(); if (lastToast === el) { lastToast = null; } }, 400);
+        }, Math.min(9000, 3000 + msg.length * 45));
+    }
+    function alertMsg(msg) {
+        if (window.Dashboard && Dashboard.alert) { Dashboard.alert({ message: msg }); } else { alert(msg); }
+    }
+    function ask(msg, title, yes) {
+        if (window.Dashboard && typeof Dashboard.confirm === 'function') {
+            Dashboard.confirm(msg, title, function (ok) { if (ok) { yes(); } });
+        } else if (window.confirm(msg)) { yes(); }
+    }
+    function loading(on) {
+        if (!window.Dashboard) { return; }
+        if (on) { Dashboard.showLoadingMsg(); } else { Dashboard.hideLoadingMsg(); }
+    }
+    function fail(fallback) {
+        return function (err) {
+            var p = err && typeof err.json === 'function'
+                ? err.json().then(function (j) { return (j && j.error) || fallback; }, function () { return fallback; })
+                : Promise.resolve(fallback);
+            return p.then(alertMsg);
+        };
+    }
+    function img(id, tag, h) { return ApiClient.getUrl('Items/' + id + '/Images/Primary', { fillHeight: h || 360, quality: 85, tag: tag }); }
+    function tpImg(u) { return u ? ApiClient.getUrl('JellyPoster/Tpdb/Img', { u: u }) : ''; }
+    function poster(id, tag, h, alt) {
+        return tag ? '<img loading="lazy" src="' + esc(img(id, tag, h)) + '" alt="">' : '<div class="pp-noimg">' + esc(alt || T('common.noPoster')) + '</div>';
+    }
+    function yr(y) { return y ? ' (' + y + ')' : ''; }
+    // Sprachkürzel von ThePosterDB in der Anzeigesprache („de“ → „Deutsch“ bzw. „German“), „txt“ = textlos
+    function langName(code, badge) {
+        if (code === 'txt') { return T(badge ? 'badge.textless' : 'lang.textless'); }
+        try { return new Intl.DisplayNames([I18N.lang], { type: 'language' }).of(code) || code; } catch (e) { return code; }
+    }
+    function langBadge() {
+        var l = it && ((it.tp && it.tp.language) || (it.singles && it.singles.language));
+        return l ? '<span class="pp-badge pp-open" title="' + H('badge.langTip') + '">' + esc(langName(l, true)) + '</span>' : '';
+    }
+    function fmtDate(iso) {
+        var d = new Date(iso);
+        try { return d.toLocaleDateString(uiLang()); } catch (e) { return d.toLocaleDateString(I18N.lang); }
+    }
+    function lower(s) { return (s || '').toLowerCase(); }
+    function norm(s) { return lower(s).normalize('NFKD').replace(/[^a-z0-9]/g, ''); }
+    // neu zeichnen, unveränderte Karten (data-k) aber behalten: kein Bildflackern, ein Tippen während einer Prüfung geht nicht verloren
+    function swapIn(box, html) {
+        var keep = {};
+        box.querySelectorAll('[data-k]').forEach(function (n) { keep[n.getAttribute('data-k')] = n; });
+        var tpl = document.createElement('template');
+        tpl.innerHTML = html;
+        tpl.content.querySelectorAll('[data-k]').forEach(function (n) {
+            var o = keep[n.getAttribute('data-k')];
+            if (o && o.outerHTML === n.outerHTML) { n.parentNode.replaceChild(o, n); }
+        });
+        box.textContent = '';
+        box.appendChild(tpl.content);
+    }
+    // Fehlerliste „Titel: Meldung; Titel: Meldung“ (Schlusspunkte der Einzelmeldungen weg, den Satzpunkt setzt der Aufrufer)
+    function errText(errs) {
+        return errs.map(function (e) { return (e.label ? e.label + ': ' : '') + String(e.message || '').replace(/\.\s*$/, ''); }).join('; ');
+    }
+    // „Fehlt: …“ bzw. „Fehlen: …“ (inline klein: „fehlt: …“); list ist bereits HTML-sicher
+    function fehlt(n, list, inline) { return H(inline ? 'common.missingInline' : 'common.missing', { count: n, list: list }); }
+    function show(view) {
+        cfg = view === 'cfg';
+        $('#ppLib').style.display = view === 'lib' ? '' : 'none';
+        $('#ppCfg').style.display = cfg ? '' : 'none';
+        $('#ppTabBar').style.display = view === 'lib' || cfg ? '' : 'none';
+        $('#ppStats').style.display = view === 'lib' ? '' : 'none';
+        [].forEach.call(page.querySelectorAll('#ppTabs [role=tab]'), function (b) {
+            var on = b.getAttribute('data-tab') === view;
+            b.setAttribute('aria-selected', on ? 'true' : 'false');
+            b.tabIndex = on ? 0 : -1;
+        });
+        $('#ppItem').style.display = view === 'item' ? '' : 'none';
+        $('#ppSet').style.display = view === 'set' ? '' : 'none';
+        $('#ppRh').style.display = view === 'reihe' ? '' : 'none';
+    }
+    // Großansicht: eigener Verlaufseintrag, damit Zurück (Geste, Jellyfin-Pfeil) nur sie schließt
+    var zoomEl = null;
+    function zoom(src) {
+        closeZoom();
+        var o = document.createElement('div');
+        o.className = 'pp-overlay';
+        o.setAttribute('role', 'dialog');
+        o.setAttribute('aria-modal', 'true');
+        o.setAttribute('aria-label', T('common.zoomAria'));
+        o.tabIndex = -1;
+        o.innerHTML = '<img src="' + esc(src) + '" alt="">';
+        o.addEventListener('click', closeZoomByUser);
+        page.appendChild(o);
+        zoomEl = o;
+        o.focus();
+        var cur = curView();
+        if (cur && !cur.zoom) { pushView(Object.assign({}, cur, { zoom: true }), cur); }
+    }
+    function closeZoom() {
+        if (zoomEl) { zoomEl.remove(); zoomEl = null; }
+    }
+    function closeZoomByUser() {
+        var cur = curView();
+        if (cur && cur.zoom) { history.back(); } else { closeZoom(); }
+    }
+    document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && zoomEl && pageActive()) { ev.preventDefault(); closeZoomByUser(); }
+    });
+
+    // ---------- Verlauf: Zurück (Browser, Handy-Geste, Jellyfin-Pfeil) bleibt im Plugin ----------
+    // Jede Ansicht bekommt einen Eintrag (gleiche Adresse, Zustand in history.state.pp); Jellyfins Router nutzt history.state nicht.
+    var restoring = false;
+    function curView() { var h = history.state; return h && h.pp && h.pp.view ? h.pp : null; }
+    function viewKey(v) { return !v || v.view === 'lib' ? 'lib' : [v.view, v.id || '', v.setId || '', v.uploader || ''].join('|'); }
+    function writeState(v, push) {
+        var h = Object.assign({}, history.state || {});
+        h.pp = v;
+        try { if (push) { history.pushState(h, ''); } else { history.replaceState(h, ''); } } catch (e) { }
+    }
+    function pushView(v, cur) {
+        v.depth = cur ? (cur.depth || 0) + 1 : 1;
+        v.from = viewKey(cur);
+        writeState(v, true);
+    }
+    // beim Öffnen einer Ansicht: neuer Eintrag; dieselbe Ansicht nochmal (Neuladen) ersetzt nur
+    function nav(v) {
+        if (restoring) { return; }
+        var cur = curView();
+        if (viewKey(cur) === viewKey(v) && !(cur && cur.zoom)) {
+            if (cur) { v.depth = cur.depth; v.from = cur.from; writeState(v, false); }
+            return;
+        }
+        if (cur && cur.zoom) { closeZoom(); }
+        pushView(v, cur);
+    }
+    function viewNow() {
+        if (rh && it) { return { view: 'reihe', id: it.id, titleId: it.titleId, uploader: rh.uploader }; }
+        if (st) { return st.standalone ? { view: 'setlib', setId: st.setId } : { view: 'set', id: it && it.id, titleId: it && it.titleId, setId: st.setId }; }
+        if (it) { return { view: 'item', id: it.id, titleId: it.titleId }; }
+        if (cfg) { return { view: 'cfg' }; }
+        return null;
+    }
+    // kam die aktuelle Ansicht aus dem Reiter Einstellungen (gemerktes Set, eingefügter Set-Link)?
+    function fromCfg() { var cur = curView(); return !!(cur && cur.from === viewKey({ view: 'cfg' })); }
+    // „Zurück“-Knöpfe in der Seite: ist der vorige Eintrag genau das Ziel, normal zurück – sonst dorthin wechseln
+    function goUp(target, fallback) {
+        var cur = curView();
+        if (cur && cur.depth > 0 && cur.from === viewKey(target)) { history.back(); return; }
+        fallback();
+        nav(target || { view: 'lib' });
+    }
+    function asRestore(fn) {
+        return function () {
+            restoring = true;
+            try { fn(); } finally { restoring = false; }
+        };
+    }
+    function restore(v) {
+        if (!v || !v.zoom) { closeZoom(); }
+        if (v && v.zoom && !zoomEl) { v = Object.assign({}, v); delete v.zoom; writeState(v, false); }
+        if (viewKey(viewNow()) === viewKey(v)) { return; }
+        asRestore(function () {
+            if (!v || v.view === 'lib') { backToLib(); }
+            else if (v.view === 'cfg') { openCfg(); }
+            else if (v.view === 'item') {
+                if (it && it.id === v.id && rh) { backFromReihe(); }
+                else if (it && it.id === v.id && st && !st.standalone) { backToItem(); }
+                else { st = null; openItem(v.id, v.titleId); }
+            } else if (v.view === 'setlib') { rh = null; it = null; openSetLib(v.setId); }
+            else if (v.view === 'set') {
+                if (it && it.id === v.id && it.group) { rh = null; openSet(v.setId); }
+                else { st = null; openItem(v.id, v.titleId, asRestore(function () { it.dirty = true; openSet(v.setId); })); }
+            } else if (v.view === 'reihe') {
+                if (it && it.id === v.id && it.rh) { st = null; openReihe(v.uploader); }
+                else { st = null; openItem(v.id, v.titleId, asRestore(function () { if (it.rh) { it.dirty = true; openReihe(v.uploader); } })); }
+            }
+        })();
+    }
+    window.addEventListener('popstate', function (ev) {
+        if (!pageActive()) { return; }
+        var h = ev.state;
+        restore(h && h.pp && h.pp.view ? h.pp : null);
+    });
+
+    // ---------- Farben aus dem Jellyfin-Theme (hell, dunkel, Akzentfarbe) ----------
+    function rgbOf(c) {
+        var m = /rgba?\(([^)]+)\)/.exec(c || '');
+        if (!m) { return null; }
+        var v = m[1].split(/[\s,\/]+/).filter(Boolean).map(parseFloat);
+        return v.length >= 3 ? { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 } : null;
+    }
+    function css(c) { return 'rgb(' + Math.round(c.r) + ',' + Math.round(c.g) + ',' + Math.round(c.b) + ')'; }
+    function themeVars() {
+        var fg = rgbOf(getComputedStyle(page).color) || { r: 255, g: 255, b: 255 };
+        var dark = (0.2126 * fg.r + 0.7152 * fg.g + 0.0722 * fg.b) / 255 > 0.5;
+        var bg = null;
+        for (var el = page; el && el.nodeType === 1 && !bg; el = el.parentElement) {
+            var c = rgbOf(getComputedStyle(el).backgroundColor);
+            if (c && c.a > 0.5) { bg = c; }
+        }
+        bg = bg || (dark ? { r: 16, g: 16, b: 16 } : { r: 242, g: 242, b: 242 });
+        var probe = document.createElement('button');
+        probe.className = 'emby-button raised button-submit';
+        probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none';
+        page.appendChild(probe);
+        var acc = rgbOf(getComputedStyle(probe).backgroundColor);
+        probe.remove();
+        page.style.setProperty('--pp-bg', css(bg));
+        page.style.setProperty('--pp-fg', css(fg));
+        if (acc && acc.a > 0.5) { page.style.setProperty('--pp-accent', css(acc)); }
+        page.style.colorScheme = dark ? 'dark' : 'light';
+    }
+    function heart(posterId, liked, canLike, ctx) {
+        var title = canLike ? (liked ? T('heart.liked') : T('heart.like'))
+            : account ? T('heart.rateOnTpdb') : T('heart.signIn');
+        return '<button type="button" class="pp-heart' + (liked ? ' pp-liked' : '') + (canLike ? '' : ' pp-off') + '" data-like="' + esc(posterId) +
+            '" data-can="' + (canLike ? 1 : 0) + '" data-ctx="' + esc(JSON.stringify(ctx)) + '" title="' + esc(title) + '" aria-label="' + esc(canLike ? T('heart.like') : title) + '"' +
+            (canLike ? ' aria-pressed="' + (liked ? 'true' : 'false') + '"' : '') + '><span class="material-icons" aria-hidden="true">' +
+            (liked ? 'favorite' : 'favorite_border') + '</span></button>';
+    }
+    function statusText(x) {
+        if (x.status === 'einheitlich') { return x.origin ? H('status.uniformFrom', { origin: esc(x.origin) }) : H('status.uniform'); }
+        if (x.status === 'gemischt' && x.replaced) { return x.covered ? H('status.mixedReplaced', { covered: x.covered, replaced: x.replaced }) : H('status.replaced'); }
+        if (x.status === 'gemischt') { return H('status.mixed'); }
+        if (x.status === 'luecke') { return x.origin ? H('status.gapFrom', { covered: x.covered, total: x.total, origin: esc(x.origin) }) : H('status.gap', { covered: x.covered, total: x.total }); }
+        return H('status.none');
+    }
+
+    // ---------- ThePosterDB-Konto ----------
+    function setAccount(a) {
+        a = a || null;
+        if (a !== account) { account = a; renderAccount(); }
+    }
+    function loadAccount() {
+        return getJson('Tpdb/Status').then(function (r) { setAccount(r.account); }).catch(function () { });
+    }
+    function renderAccount() {
+        var box = $('#ppAccount'), set = $('#ppAccountSet');
+        if (account === undefined) { box.style.display = 'none'; return; }   // Stand noch unbekannt – nichts aufblitzen lassen
+        set.innerHTML = account
+            ? '<h3 class="pp-h" style="margin-top:1em">' + H('account.title') + '</h3><div class="pp-row" style="align-items:center;flex-wrap:wrap;font-size:.95em">' +
+                '<span>' + H('account.signedInAs', { name: '<b>' + esc(account) + '</b>' }) + ' <span class="pp-sub">· ' + H('account.serverWide') + '</span></span>' +
+                '<button type="button" class="pp-btn pp-small" id="ppTpLogout">' + H('account.signOut') + '</button></div>'
+            : '';
+        box.style.display = account ? 'none' : '';
+        if (account) { box.innerHTML = ''; }
+        else if (!accountOpen) {
+            box.innerHTML = '<span class="material-icons" aria-hidden="true">account_circle</span>' +
+                '<span>' + H('account.notSignedIn') + ' <span class="pp-sub">· ' + H('account.notSignedInHint') + '</span></span>' +
+                '<button type="button" class="pp-btn pp-small pp-primary" id="ppTpOpen" style="margin-left:auto">' + H('account.signIn') + '</button>';
+        } else {
+            box.innerHTML = '<form autocomplete="on">' +
+                '<input name="login" autocomplete="username" placeholder="' + H('account.user') + '" aria-label="' + H('account.userAria') + '" required>' +
+                '<input name="password" type="password" autocomplete="current-password" placeholder="' + H('account.password') + '" aria-label="' + H('account.password') + '" required>' +
+                '<button type="submit" class="pp-btn pp-primary">' + H('account.signIn') + '</button>' +
+                '<button type="button" class="pp-btn" id="ppTpClose">' + H('common.cancel') + '</button></form>' +
+                '<span class="pp-sub">' + H('account.formHint') + '</span>';
+        }
+    }
+    function tpLogin(form) {
+        loading(true);
+        post('Tpdb/Login', { login: form.elements.login.value.trim(), password: form.elements.password.value }).then(function (r) {
+            accountOpen = false;
+            setAccount(r.account);
+            toast(T('account.signedInToast', { name: r.account }));
+            return refresh();
+        }).catch(fail(T('account.signInFailed'))).then(function () { loading(false); });
+    }
+    function tpLogout() {
+        ApiClient.ajax({ type: 'DELETE', url: url('Tpdb/Login') }).then(function () {
+            setAccount(null);
+            return refresh();
+        }).catch(fail(T('account.signOutFailed')));
+    }
+    function refresh() {
+        if (rh) { return openReihe(rh.uploader, true); }
+        if (st && st.standalone) { return openSetLib(st.setId); }
+        if (st) { return openSet(st.setId); }
+        if (it) { return openItem(it.id, it.titleId); }
+        return Promise.resolve();
+    }
+
+    // ---------- Bibliothek ----------
+    function loadLib() {
+        lib.stale = false;
+        return getJson('Library').then(function (list) { lib.data = list; renderLib(); })
+            .catch(function () { if (!lib.data) { lib.data = []; } renderLib(); alertMsg(T('lib.loadFailed')); });
+    }
+    function inStatus(x, s) {
+        if (s === 'aus') { return x.ignored; }
+        if (s === 'alle') { return true; }
+        if (x.ignored) { return false; }
+        return s === 'einheitlich' ? (x.status === 'einheitlich' || x.status === 'gemischt') : x.status === s;
+    }
+    function renderLib() {
+        try { localStorage.setItem('pp-lib', JSON.stringify({ kind: lib.kind, status: lib.status, sort: lib.sort })); } catch (e) { }
+        if (!lib.data) { $('#ppGrid').innerHTML = '<div class="pp-empty" style="grid-column:1/-1">' + H('lib.loading') + '</div>'; return; }
+        var ofKind = lib.data.filter(function (x) { return !lib.kind || x.kind === lib.kind; });
+        $('#ppKinds').innerHTML = KINDS.map(function (k) {
+            var n = lib.data.filter(function (x) { return !k || x.kind === k; }).length;
+            return '<button type="button" class="pp-chip' + (lib.kind === k ? ' pp-on' : '') + '" data-kind="' + k + '">' + H('lib.kind.' + (k || 'all')) + ' (' + n + ')</button>';
+        }).join('');
+        $('#ppStatus').innerHTML = STATI.map(function (s) {
+            var n = ofKind.filter(function (x) { return inStatus(x, s); }).length;
+            return '<button type="button" class="pp-chip' + (lib.status === s ? ' pp-on' : '') + '" data-status="' + s + '"' + (s !== 'alle' ? ' title="' + H('status.' + s + 'Tip') + '"' : '') + '>' + H('status.' + s) + ' (' + n + ')</button>';
+        }).join('');
+        var uni = lib.data.filter(function (x) { return x.status === 'einheitlich' || x.status === 'gemischt'; }).length;
+        $('#ppStats').textContent = T('lib.stats', { done: uni, total: lib.data.length });
+        var q = lower(lib.q.trim());
+        var list = ofKind.filter(function (x) { return inStatus(x, lib.status) && (!q || lower(x.name).indexOf(q) >= 0); });
+        list.sort(lib.sort === 'added'
+            ? function (a, b) { return (b.lastAdded || '').localeCompare(a.lastAdded || ''); }
+            : function (a, b) { return (a.sortName || a.name).localeCompare(b.sortName || b.name, I18N.lang); });
+        if (!list.length) {
+            $('#ppGrid').innerHTML = '<div class="pp-empty" style="grid-column:1/-1">' + H('common.nothingFound') + '</div>';
+            $('#ppMoreBox').innerHTML = '';
+            return;
+        }
+        swapIn($('#ppGrid'), list.slice(0, lib.show).map(libCard).join(''));
+        $('#ppMoreBox').innerHTML = list.length > lib.show ? '<button type="button" class="pp-btn" id="ppMore">' + H('common.showMoreCount', { n: list.length - lib.show }) + '</button>' : '';
+    }
+    function libCard(x) {
+        var b = [];
+        if (!lib.kind) { b.push('<span class="pp-badge">' + H('kind.' + x.kind) + '</span>'); }
+        if (x.newer) { b.push('<span class="pp-badge pp-open">' + H('lib.newBadge') + '</span>'); }
+        if (x.ignored && lib.status !== 'aus') { b.push('<span class="pp-badge">' + H('common.hiddenBadge') + '</span>'); }
+        b = b.slice(0, 2);
+        var miss = x.status === 'luecke' && x.missingCount ? '<div class="pp-miss">' + fehlt(x.missingCount, esc(x.missing.join(', ')) + (x.missingCount > x.missing.length ? ' …' : '')) + '</div>' : '';
+        var canX = lib.status === 'luecke' || lib.status === 'ohne' || lib.status === 'aus';
+        return '<div class="pp-card pp-click" tabindex="0" aria-label="' + esc(x.name + yr(x.year)) + '" data-item="' + esc(x.id) + '" data-k="i' + esc(x.id) + '">' + poster(x.id, x.tag) +
+            '<div class="pp-meta">' + (canX ? '<button type="button" class="pp-x" data-ign="' + esc(x.id) + '" data-on="' + (x.ignored ? 0 : 1) + '" title="' +
+                (x.ignored ? H('common.show') : H('lib.hideTip')) + '" aria-label="' + (x.ignored ? H('common.show') : H('common.hide')) + '">' + (x.ignored ? '↺' : '×') + '</button>' : '') +
+            '<div class="pp-title">' + esc(x.name) + yr(x.year) + '</div>' +
+            '<div class="pp-sub"><span class="pp-dot ' + x.status + '"></span>' + statusText(x) + '</div>' + miss +
+            (b.length ? '<div class="pp-badges">' + b.join('') + '</div>' : '') + '</div></div>';
+    }
+    function setIgnored(id, on) {
+        return postQuiet('Ignore', { itemId: id, ignore: on }).then(function () {
+            (lib.data || []).forEach(function (x) { if (x.id === id) { x.ignored = on; } });
+            if (it && it.id === id) { it.group.ignored = on; renderItemHead(); }
+            renderLib();
+        }).catch(fail(T('common.saveFailed')));
+    }
+
+    function openCfg() {
+        nav({ view: 'cfg' });
+        token++; it = null; st = null; rh = null;
+        show('cfg');
+        window.scrollTo(0, 0);
+    }
+
+    // ---------- Element ----------
+    function backToLib() {
+        token++; it = null; st = null; rh = null;
+        show('lib');
+        if (!lib.data || lib.stale) { loadLib(); }   // nach dem Anwenden: alter Stand sofort, frischer kommt nach
+    }
+    function openItem(id, titleId, then) {
+        nav({ view: 'item', id: id, titleId: titleId || null });
+        token++;
+        var my = token;
+        st = null;
+        var keep = it && it.id === id ? it : null;
+        rh = null;
+        it = { id: id, group: null, tp: null, rh: null, titleId: titleId || null, showPartial: keep ? keep.showPartial : false, singles: null, singlesMember: keep ? keep.singlesMember : null, singlesSeason: null, searchHits: null,
+            tpOpen: false, mapOpen: false, nowOpen: keep ? keep.nowOpen : false, singlesOpen: keep ? keep.singlesOpen : false };
+        show('item');
+        $('#ppItem').innerHTML = '<div class="pp-empty">' + H('common.loading') + '</div>';
+        window.scrollTo(0, 0);
+        return getJson('Item/' + id).then(function (g) {
+            if (my !== token) { return; }
+            it.group = g;
+            $('#ppItem').innerHTML = '<button type="button" class="pp-link pp-back" id="ppBack"><span class="material-icons" aria-hidden="true">arrow_back</span>' + H('item.back') + '</button><div id="ppIHead"></div><div id="ppReihe"></div>' +
+                '<div id="ppTpHead"><div class="pp-empty">' + H('item.tpQuerying') + '</div></div><div id="ppTpSeasons"></div><div id="ppTpSets"></div><div id="ppNow"></div><div id="ppTpSingles"></div>';
+            renderItemHead();
+            if (g.kind === 'Sammlung' && g.series > 0) { loadReihe(my, keep && keep.rh); }
+            if (then) { then(); return; }   // gleich weiter in eine Unteransicht (Wiederherstellen per Zurück/Vor)
+            return loadSets(my);
+        }).catch(fail(T('item.loadFailed')));
+    }
+    function renderItemHead() {
+        var g = it.group;
+        var single = g.members.length === 1 ? g.members[0] : null;
+        $('#ppIHead').innerHTML = '<div class="pp-ihead">' + poster(g.id, g.members[0].tag, 330) + '<div>' +
+            '<h2 class="sectionTitle" style="margin:0">' + esc(g.name) + yr(g.year) + '</h2>' +
+            '<div class="pp-sub">' + H('kind.' + g.kind) + ' · <span class="pp-dot ' + g.status + '"></span>' + statusText(g) + '</div>' +
+            (g.ignored ? '<div class="pp-sub" style="margin-top:.2em"><span class="pp-badge">' + H('common.hiddenBadge') + '</span> ' + H('item.hiddenNote') + '</div>' : '') +
+            '<div class="pp-links" style="font-size:.88em">' +
+            '<button type="button" class="pp-link" data-ign="' + esc(g.id) + '" data-on="' + (g.ignored ? 0 : 1) + '" title="' +
+            (g.ignored ? H('item.showTip') : H('item.hideTip')) + '">' + (g.ignored ? H('common.show') : H('common.hide')) + '</button>' +
+            (single && single.covered && single.hasBackup ? '<button type="button" class="pp-link" data-undo="' + esc(single.id) + '" data-label="' + esc(single.label) + '">' + H('common.restore') + '</button>' : '') +
+            '</div></div></div>';
+        // alle Poster der Gruppe – eingeklappt (die Set-Ansicht zeigt Jetzt | Neu ohnehin)
+        var now = $('#ppNow');
+        if (!now) { return; }
+        if (g.members.length < 2) { now.innerHTML = ''; return; }
+        var fromSets = g.members.filter(function (m) { return m.covered; }).length;
+        now.innerHTML = '<details class="pp-fold"' + (it.nowOpen ? ' open' : '') + '><summary id="ppNowSum">' + H('item.currentPosters', { n: g.members.length }) + ' ' +
+            '<span class="pp-sub">· ' + H('item.fromSets', { n: fromSets }) + '</span></summary><div class="pp-grid pp-small">' + g.members.map(function (m) {
+            var links = [];
+            if (m.covered && m.hasBackup) { links.push('<button type="button" class="pp-link" data-undo="' + esc(m.id) + '" data-label="' + esc(m.label) + '">' + H('common.restore') + '</button>'); }
+            return '<div class="pp-card">' + poster(m.id, m.tag, 300) + '<div class="pp-meta"><div class="pp-title">' + esc(m.label) + '</div>' +
+                '<div class="pp-sub">' + (m.covered ? (m.creator ? esc(m.creator) : H('item.fromSet')) : m.replaced ? '<span title="' + H('item.replacedTip') + '">' + H('item.replaced') + '</span>' : H('item.default')) + '</div>' + (links.length ? '<div class="pp-links">' + links.join('') + '</div>' : '') + '</div></div>';
+        }).join('') + '</div></details>';
+    }
+
+    // ---------- Sets zum Element ----------
+    function loadSets(my) {
+        return getJson('Tpdb/Sets/' + it.id, it.titleId ? { titleId: it.titleId } : null).then(function (r) {
+            if (my !== token) { return; }
+            setAccount(r.account);
+            it.tp = r;
+            it.titleId = r.titleId;
+            renderTpHead();
+            renderSeasons();
+            renderSets();
+            renderSinglesShell(my);
+            if (r.titleId) { checkPending(my); }
+        }).catch(function (e) {
+            if (my !== token) { return; }
+            $('#ppTpHead').innerHTML = '<div class="pp-note">' + H('tp.queryFailed') + '</div>';
+            return fail(T('err.unreachable'))(e);
+        });
+    }
+    function renderTpHead() {
+        var r = it.tp, out = '';
+        if (r.titleId) {
+            var chosen = r.via === 'gespeichert' || r.via === 'Auswahl';
+            out = '<div class="pp-tpline"><span class="pp-sub">' + H('tp.label') + '</span> <b>' + esc(r.title.name || '?') + (r.title.year ? ' (' + esc(r.title.year) + ')' : '') + '</b>' +
+                (chosen ? ' <span class="pp-sub">· ' + H('tp.chosenByYou') + '</span>' : '') +
+                ' · <a class="pp-link" href="' + esc(r.title.url) + '" target="_blank" rel="noopener" title="' + H('tp.openOnTpdb') + '" aria-label="' + H('tp.openOnTpdb') + '"><span class="material-icons pp-ext" aria-hidden="true">open_in_new</span></a>' +
+                ' · <button type="button" class="pp-link" id="ppTpEdit">' + (it.tpOpen ? H('common.done') : H('common.change')) + '</button></div>';
+        } else {
+            out = '<div class="pp-note" style="margin-top:1.2em">' + H((r.candidates || []).length ? 'tp.notFound' : 'tp.notFoundNone') + '</div>';
+        }
+        if (it.tpOpen || it.searchHits || !r.titleId) {
+            // Einträge mit gleichem Namensanfang (Doppeleinträge, „… (Netflix)“) – Suchtreffer ungefiltert
+            var bases = [norm(r.title && r.title.name), norm(it.group.name)].filter(function (b) { return b.length >= 3; });
+            var cands = it.searchHits || (r.candidates || []).filter(function (c) {
+                var n = norm(c.name);
+                return c.id === r.titleId || !r.titleId || bases.some(function (b) { return n.indexOf(b) === 0; });
+            });
+            cands = cands.slice(0, 10);
+            if (cands.length > 1 || (cands.length && !r.titleId)) {
+                out += '<div class="pp-chips"><span class="pp-sub">' + (it.searchHits ? H('tp.searchHits') : H('tp.entries')) + '</span>' + cands.map(function (c) {
+                    return '<button type="button" class="pp-chip' + (c.id === r.titleId ? ' pp-on' : '') + '" data-title="' + esc(c.id) + '">' + esc(c.name) +
+                        (c.year && c.year !== 'N/A' ? ' (' + esc(c.year) + ')' : '') + '</button>';
+                }).join('') + '</div>';
+            }
+            out += '<div class="pp-filter"><input type="search" class="pp-input" id="ppTpTerm" placeholder="' + H('tp.searchOther') + '"><button type="button" class="pp-btn pp-small" id="ppTpGo">' + H('common.search') + '</button></div>';
+            if (r.via === 'gespeichert') { out += '<div class="pp-links"><button type="button" class="pp-link" id="ppAuto">' + H('tp.autoChoose') + '</button></div>'; }
+        }
+        $('#ppTpHead').innerHTML = out;
+    }
+    function chooseTitle(titleId) {
+        var auto = it.tp && it.tp.via !== 'gespeichert' && it.tp.via !== 'Auswahl' && it.tp.titleId === titleId;
+        postQuiet('Tpdb/Choose', { itemId: it.id, titleId: auto ? null : titleId }).catch(function () { });
+        it.searchHits = null;
+        openItem(it.id, titleId);
+    }
+    function searchTitle() {
+        var term = $('#ppTpTerm').value.trim();
+        if (!term) { return; }
+        var my = token;
+        loading(true);
+        getJson('Tpdb/Search', { term: term, section: it.tp.section }).then(function (r) {
+            if (my !== token) { return; }
+            it.searchHits = r;
+            renderTpHead();
+            if (!r.length) { toast(T('common.nothingFound')); }
+        }).catch(fail(T('tp.searchFailed'))).then(function () { loading(false); });
+    }
+
+    // Staffel-Zählung – einzeilige Warnung, Zuordnung erst nach Antippen
+    function renderSeasons() {
+        var s = it.tp.seasons, box = $('#ppTpSeasons');
+        if (!s || !s.mismatch) { box.innerHTML = ''; return; }
+        var head = s.manual ? H('seasons.saved') : H('seasons.mismatch', { theirs: s.theirs.length, ours: s.ours.length });
+        var out = '<div class="pp-note' + (s.manual ? ' pp-ok' : '') + '">' + head +
+            ' · <button type="button" class="pp-link" id="ppMapToggle">' + (it.mapOpen ? H('common.close') : s.manual ? H('common.change') : H('seasons.map')) + '</button>';
+        if (it.mapOpen) {
+            var opts = function (sel) {
+                return '<option value="">' + H('common.noPoster') + '</option>' + s.theirs.map(function (n) {
+                    return '<option value="' + n + '"' + (n === sel ? ' selected' : '') + '>' + (n === 0 ? H('label.specials') : H('label.season', { n: n })) + '</option>';
+                }).join('');
+            };
+            var rows = s.ours.map(function (o) {
+                var sel = s.map ? (s.map[o.number] != null ? s.map[o.number] : null) : (s.theirs.indexOf(o.number) >= 0 ? o.number : null);
+                return '<span>' + H('label.season', { n: o.number }) + ' <span class="pp-sub">· ' + H('seasons.episodes', { count: o.episodes }) + '</span></span><select data-season="' + o.number + '">' + opts(sel) + '</select>';
+            }).join('');
+            out += '<div class="pp-sub" style="margin-top:.4em">' + H('seasons.hint') + '</div>' +
+                '<div class="pp-map"><span class="pp-sub pp-maphead">' + H('seasons.ours') + '</span><span class="pp-sub pp-maphead">' + H('seasons.theirs') + '</span>' + rows + '</div>' +
+                '<button type="button" class="pp-btn pp-small pp-primary" id="ppMapSave">' + H('common.save') + '</button> ' +
+                (s.manual ? '<button type="button" class="pp-btn pp-small" id="ppMapDel">' + H('seasons.delete') + '</button>' : '');
+        }
+        box.innerHTML = out + '</div>';
+    }
+    function saveMap(del) {
+        var map = null;
+        if (!del) {
+            map = {};
+            page.querySelectorAll('#ppTpSeasons select[data-season]').forEach(function (s) { if (s.value) { map[s.getAttribute('data-season')] = +s.value; } });
+        }
+        postQuiet('Tpdb/SeasonMap', { itemId: it.id, titleId: it.titleId, map: map }).then(function () {
+            toast(del ? T('seasons.deleted') : T('seasons.savedToast'));
+            openItem(it.id, it.titleId);
+        }).catch(fail(T('common.saveFailed')));
+    }
+
+    function langSort(a, b) { return ((b.inLang ? 1 : 0) - (a.inLang ? 1 : 0)) || (a.rank - b.rank); }
+    function rankSort(a, b) { return (b.origin - a.origin) || ((b.inLang ? 1 : 0) - (a.inLang ? 1 : 0)) || ((b.sameCreator ? 1 : 0) - (a.sameCreator ? 1 : 0)) || (a.rank - b.rank); }
+    function renderSets() {
+        var r = it.tp, box = $('#ppTpSets');
+        if (!r.titleId) { box.innerHTML = ''; return; }
+        if (r.trivial) {
+            box.innerHTML = '<h3 class="pp-h">' + H('lib.title') + ' <span class="pp-sub" style="font-weight:normal;font-size:.8em">' + H('sets.byLikes') + '</span></h3>' +
+                (r.sets.length ? '<div class="pp-grid">' + r.sets.slice().sort(langSort).map(function (c) { return posterCard(c, { titleId: r.titleId, season: null, page: c.page, lang: c.lang }, it.group.members[0]); }).join('') + '</div>'
+                    : '<div class="pp-empty">' + H('sets.noPostersYet') + '</div>');
+            return;
+        }
+        var sets = r.sets.filter(function (s) { return s.state !== 'single'; });
+        var complete = sets.filter(function (s) { return s.state === 'complete'; }).sort(rankSort);
+        var partial = sets.filter(function (s) { return s.state === 'partial'; }).sort(langSort);
+        var pending = sets.filter(function (s) { return s.state === 'pending'; }).length;
+        var out = complete.length || pending ? '<h3 class="pp-h">' + H('sets.complete') + ' <span class="pp-sub" style="font-weight:normal;font-size:.8em" title="' + H('sets.noSpecials') + '">' + H('sets.coversAll', { n: r.needed }) + '</span></h3>' : '<h3 class="pp-h">' + H('sets.title') + '</h3>';
+        if (pending) { out += '<div class="pp-sub" style="margin:.3em 0 .6em">' + H('sets.pending', { count: pending }) + '</div>'; }
+        if (complete.length) {
+            out += '<div class="pp-grid">' + complete.map(setCard).join('') + '</div>';
+        } else if (!pending) {
+            out += '<div class="pp-note">' + H(r.seasons && r.seasons.mismatch && !r.seasons.manual ? 'sets.noneCompleteMap' : 'sets.noneComplete', { n: r.needed }) + '</div>';
+        }
+        if (partial.length) {
+            out += '<div style="margin:1em 0"><button type="button" class="pp-btn" id="ppPartial">' + (it.showPartial ? H('sets.hidePartial') : H('sets.showPartial', { n: partial.length })) + '</button></div>';
+            if (it.showPartial) { out += '<div class="pp-grid">' + partial.map(setCard).join('') + '</div>'; }
+        }
+        if (!sets.length) { out = '<h3 class="pp-h">' + H('sets.title') + '</h3><div class="pp-empty">' + H('sets.noSetsYet') + '</div>'; }
+        if (r.more) { out += '<p class="pp-hint" style="margin-top:.8em"><a class="pp-link" href="' + esc(r.title.url) + '" target="_blank" rel="noopener">' + H('sets.moreOnTpdb') + '<span class="material-icons pp-ext" aria-hidden="true">open_in_new</span></a></p>'; }
+        swapIn(box, out);
+    }
+    function setCard(s) {
+        var b = [];
+        if (s.origin) { b.push('<span class="pp-badge pp-done" title="' + H('badge.currentSetTip') + '">' + H('badge.currentSet') + '</span>'); }
+        else if (s.sameCreator) { b.push('<span class="pp-badge" title="' + H('badge.sameCreatorSetTip') + '">' + H('badge.sameCreator') + '</span>'); }
+        if (s.inLang) { b.push(langBadge()); }
+        if (s.preferred) { b.push('<span class="pp-badge pp-open">' + H('badge.preferred') + '</span>'); }
+        var cov = s.coverage;
+        var line = s.state === 'complete' ? '' : cov ? H('sets.coverage', { covered: cov.covered, needed: cov.needed }) : s.state === 'pending' ? H('sets.checking') : H('sets.incomplete');
+        var miss = s.state === 'partial' && cov && cov.missing.length ? '<div class="pp-miss">' + fehlt(cov.missing.length, esc(cov.missing.slice(0, 6).join(', ')) + (cov.missing.length > 6 ? ' …' : '')) + '</div>' : '';
+        return '<div class="pp-card pp-click" tabindex="0" aria-label="' + H('sets.cardAria', { name: esc(s.uploader || '?') }) + '" data-set="' + esc(s.setId) + '" data-k="s' + esc(s.setId) + '">' +
+            '<figure><img loading="lazy" src="' + esc(tpImg(s.preview)) + '" alt="">' +
+            heart(s.posterId, s.liked, s.canLike, { titleId: it.titleId, season: null, page: s.page, lang: s.lang }) + '</figure>' +
+            '<div class="pp-meta"><div class="pp-title">' + esc(s.uploader || '?') + '</div>' +
+            '<div class="pp-sub">' + H('common.posters', { count: s.count }) + (line ? ' · ' + line : '') + '</div>' + miss +
+            (b.length ? '<div class="pp-badges">' + b.join('') + '</div>' : '') + '</div></div>';
+    }
+    function checkPending(my) {
+        var next = it.tp.sets.filter(function (s) { return s.state === 'pending'; }).sort(function (a, b) { return a.rank - b.rank; })[0];
+        if (!next) { return; }
+        getJson('Tpdb/Coverage/' + next.setId, { itemId: it.id, titleId: it.titleId }).then(function (r) {
+            if (my !== token) { return; }
+            next.state = r.state;
+            next.coverage = r.coverage;
+        }, function () {
+            if (my !== token) { return; }
+            next.state = 'partial';
+        }).then(function () {
+            if (my !== token) { return; }
+            renderSets();
+            checkPending(my);
+        });
+    }
+
+    // Einzelposter – eingeklappt; geladen wird erst beim Aufklappen
+    function renderSinglesShell(my) {
+        var r = it.tp, box = $('#ppTpSingles');
+        if (!r.titleId || r.trivial) { box.innerHTML = ''; return; }
+        box.innerHTML = '<details class="pp-fold"' + (it.singlesOpen ? ' open' : '') + '><summary id="ppSinSum">' + H('singles.head') + ' <span class="pp-sub">· ' + H('singles.headSub') + '</span></summary><div id="ppSinBody"></div></details>';
+        if (it.singlesOpen) { loadSingles(my); }
+    }
+    function loadSingles(my, more) {
+        var g = it.group;
+        var memberId = it.singlesMember && g.members.some(function (m) { return m.id === it.singlesMember; }) ? it.singlesMember : g.members[0].id;
+        it.singlesMember = memberId;
+        var isSeason = g.kind === 'Serie' && memberId !== g.id;
+        var params = { itemId: memberId, page: more ? it.singles.page + 1 : 1 };
+        if (g.kind === 'Serie' || memberId === g.id) { params.titleId = it.titleId; }
+        if (isSeason && it.singlesSeason) { params.season = it.singlesSeason; }
+        if (!more) { $('#ppSinBody').innerHTML = '<div class="pp-sub">' + H('common.loading') + '</div>'; }
+        return getJson('Tpdb/Singles', params).then(function (r) {
+            if (my !== token) { return; }
+            if (more && it.singles) { r.posters = it.singles.posters.concat(r.posters); }
+            it.singles = r;
+            renderSingles();
+        }).catch(function () { if (my === token) { $('#ppSinBody').innerHTML = '<div class="pp-sub">' + H('singles.loadFailed') + '</div>'; } });
+    }
+    function renderSingles() {
+        var g = it.group, r = it.singles;
+        var member = g.members.filter(function (m) { return m.id === it.singlesMember; })[0] || g.members[0];
+        var isSeason = g.kind === 'Serie' && member.id !== g.id;
+        var out = '<div class="pp-filter"><label class="pp-sub" for="ppSinMember">' + H('singles.for') + '</label><select id="ppSinMember">' + g.members.map(function (m) {
+                return '<option value="' + esc(m.id) + '"' + (m.id === member.id ? ' selected' : '') + '>' + esc(m.label) + '</option>';
+            }).join('') + '</select>';
+        if (isSeason && r.seasons && r.seasons.length) {
+            out += '<label class="pp-sub" for="ppSinSeason">' + H('singles.tpUnder') + '</label><select id="ppSinSeason">' + r.seasons.filter(function (o) { return o.value !== 'n'; }).map(function (o) {
+                return '<option value="' + esc(o.value) + '"' + (o.value === r.season ? ' selected' : '') + '>' + (o.value === '0' ? H('label.specials') : /^\d+$/.test(o.value) ? H('label.season', { n: o.value }) : esc(o.label)) + '</option>';
+            }).join('') + '</select>';
+        }
+        out += '</div>';
+        if (r.uncertain) { out += '<div class="pp-note">' + H('singles.uncertain', { label: esc(member.label) }) + '</div>'; }
+        if (!r.titleId) {
+            out += '<div class="pp-empty">' + H('singles.noTitle') + '</div>';
+        } else if (!r.posters.length) {
+            out += '<div class="pp-empty">' + H('singles.none') + '</div>';
+        } else {
+            out += '<div class="pp-grid">' + r.posters.map(function (c) { return posterCard(c, { titleId: r.titleId, season: r.season, page: c.page, lang: c.lang }, member); }).join('') + '</div>';
+            if (r.more) { out += '<div style="text-align:center;margin:1em"><button type="button" class="pp-btn" id="ppSinMore">' + H('common.showMore') + '</button></div>'; }
+        }
+        $('#ppSinBody').innerHTML = out;
+    }
+    function posterCard(c, ctx, member) {
+        var b = [];
+        if (c.current) { b.push('<span class="pp-badge pp-done" title="' + H('badge.currentTip') + '">' + H('badge.applied') + '</span>'); }
+        if (!c.current && it.group.origin && lower(c.uploader) === lower(it.group.origin)) { b.push('<span class="pp-badge" title="' + H('badge.sameCreatorTip') + '">' + H('badge.sameCreator') + '</span>'); }
+        if (c.inLang) { b.push(langBadge()); }
+        if (c.preferred) { b.push('<span class="pp-badge pp-open">' + H('badge.preferred') + '</span>'); }
+        b = b.slice(0, 2);
+        var apply = account && !c.current ? '<button type="button" class="pp-link" data-apply1="' + esc(c.posterId) + '" data-ctx="' + esc(JSON.stringify(ctx)) +
+            '" data-target="' + esc(member.id) + '" data-label="' + esc(member.label) + '">' + H('common.apply') + '</button>' : '';
+        if (c.setId && c.count > 1) { apply += '<button type="button" class="pp-link" data-openset="' + esc(c.setId) + '" title="' + H('singles.openSetTip') + '">' + H('common.openSet') + '</button>'; }
+        return '<div class="pp-card"><figure class="pp-zoom"><img loading="lazy" data-zoom="' + esc(tpImg(c.preview)) + '" src="' + esc(tpImg(c.preview)) + '" alt="">' +
+            heart(c.posterId, c.liked, c.canLike, ctx) + '</figure>' +
+            '<div class="pp-meta"><div class="pp-title">' + esc(c.uploader || '?') + '</div>' +
+            (c.setId && c.count > 1 ? '<div class="pp-sub">' + H('singles.fromSet', { n: c.count }) + '</div>' : '') +
+            (b.length ? '<div class="pp-badges">' + b.join('') + '</div>' : '') +
+            (apply ? '<div class="pp-links">' + apply + '</div>' : '') + '</div></div>';
+    }
+    function applySingle(btn) {
+        var ctx = JSON.parse(btn.getAttribute('data-ctx'));
+        var my = token;
+        loading(true);
+        post('Tpdb/ApplySingle', { titleId: ctx.titleId, season: ctx.season, page: ctx.page, language: ctx.lang || null, posterId: btn.getAttribute('data-apply1'), targetId: btn.getAttribute('data-target') }).then(function () {
+            toast(T('toast.appliedFor', { label: btn.getAttribute('data-label') }));
+            lib.stale = true;
+            if (my !== token || !it) { return null; }
+            return getJson('Item/' + it.id).then(function (g) { if (my === token && it) { it.group = g; renderItemHead(); if (it.singles) { renderSingles(); } } }, function () { });
+        }, fail(T('common.applyFailed'))).then(function () { loading(false); });
+    }
+
+
+    // ---------- Reihe (Sammlung mit Serien): ein Ersteller für alles ----------
+    function loadReihe(my, old) {
+        it.rh = { data: null, cov: old && old.data ? old.cov : {}, all: false };
+        $('#ppReihe').innerHTML = '<h3 class="pp-h">' + H('reihe.head') + '</h3><div class="pp-sub">' + H('reihe.collecting') + '</div>';
+        return getJson('Tpdb/Reihe/' + it.id).then(function (r) {
+            if (my !== token) { return; }
+            it.rh.data = r;
+            renderReihe();
+            checkReihe(my);
+        }).catch(function () { if (my === token) { $('#ppReihe').innerHTML = ''; } });
+    }
+    function rhSort(a, b) {
+        var ca = it.rh.cov[a.uploader], cb = it.rh.cov[b.uploader];
+        var ka = ca && ca.needed ? ca.covered / ca.needed : -1, kb = cb && cb.needed ? cb.covered / cb.needed : -1;
+        return ((cb && cb.complete ? 1 : 0) - (ca && ca.complete ? 1 : 0)) || (kb - ka) || (b.reach - a.reach) || (a.best - b.best);
+    }
+    function renderReihe() {
+        var r = it.rh.data, box = $('#ppReihe');
+        if (!box || !r) { return; }
+        var list = r.creators.slice().sort(rhSort);
+        var shown = it.rh.all ? list : list.slice(0, 3);
+        var teile = r.parts.length;   // wie im Raster „Teile“ und in „Sets für n von m Teilen“: Sammlungsposter zählt mit
+        var out = '<h3 class="pp-h">' + H('reihe.head') + ' <span class="pp-sub" style="font-weight:normal;font-size:.8em" title="' + H('reihe.neededTip', { n: r.needed }) + '">' + H('reihe.partCount', { count: teile }) + '</span></h3>';
+        var noTitle = r.parts.filter(function (p) { return !p.titleId && p.kind !== 'Sammlung'; });
+        if (noTitle.length) { out += '<div class="pp-note">' + H('reihe.notFound', { list: esc(noTitle.map(function (p) { return p.name; }).join(', ')) }) + '</div>'; }
+        if (!list.length) {
+            out += '<div class="pp-note">' + H('reihe.noCreator') + '</div>';
+        } else {
+            out += '<div class="pp-grid">' + shown.map(rhCard).join('') + '</div>';
+            if (list.length > shown.length) { out += '<div style="margin:.8em 0"><button type="button" class="pp-btn pp-small" id="ppRhAll">' + H('reihe.moreCreators', { n: list.length - shown.length }) + '</button></div>'; }
+        }
+        swapIn(box, out);
+    }
+    function rhCard(c) {
+        var cv = it.rh.cov[c.uploader], b = [];
+        if (c.origin) { b.push('<span class="pp-badge pp-done" title="' + H('badge.currentCreatorTip') + '">' + H('badge.currentCreator') + '</span>'); }
+        if (c.preferred) { b.push('<span class="pp-badge pp-open">' + H('badge.preferred') + '</span>'); }
+        var line = !cv ? H('reihe.reach', { reach: c.reach, parts: it.rh.data.parts.length }) : cv === 'pending' ? H('sets.checking') : cv === 'error' ? H('reihe.checkFailed') :
+            (cv.complete ? H('reihe.coversAll') : H('sets.coverage', { covered: cv.covered, needed: cv.needed })) + (cv.todo ? ' · ' + H('reihe.new', { n: cv.todo }) : cv.complete ? ' · ' + H('badge.applied') : '');
+        return '<div class="pp-card pp-click" tabindex="0" aria-label="' + H('reihe.cardAria', { name: esc(c.uploader) }) + '" data-rh="' + esc(c.uploader) + '" data-k="r' + esc(c.uploader) + '">' +
+            '<figure><img loading="lazy" src="' + esc(tpImg(c.preview)) + '" alt=""></figure>' +
+            '<div class="pp-meta"><div class="pp-title">' + esc(c.uploader) + '</div><div class="pp-sub">' + line + '</div>' +
+            (cv && cv.missing && cv.missing.length && cv.missing.length <= 2 && !cv.complete ? '<div class="pp-miss">' + fehlt(cv.missing.length, esc(cv.missing.join(', '))) + '</div>' : '') +
+            (b.length ? '<div class="pp-badges">' + b.join('') + '</div>' : '') + '</div></div>';
+    }
+    // die vorderen Ersteller nacheinander genau prüfen (ThePosterDB höflich langsam)
+    function checkReihe(my) {
+        var r = it.rh && it.rh.data;
+        if (!r) { return; }
+        var next = r.creators.slice(0, 4).filter(function (c) { return !it.rh.cov[c.uploader]; })[0];
+        if (!next) { return; }
+        it.rh.cov[next.uploader] = 'pending';
+        renderReihe();
+        getJson('Tpdb/ReiheCoverage/' + it.id, { uploader: next.uploader }).then(function (cv) {
+            if (my !== token) { return; }
+            it.rh.cov[next.uploader] = cv;
+        }, function () {
+            if (my !== token) { return; }
+            it.rh.cov[next.uploader] = 'error';
+        }).then(function () {
+            if (my !== token) { return; }
+            renderReihe();
+            checkReihe(my);
+        });
+    }
+    function openReihe(uploader, fresh) {
+        nav({ view: 'reihe', id: it.id, titleId: it.titleId, uploader: uploader });
+        token++;
+        var my = token;
+        var cached = !fresh && it.rh.cov[uploader];
+        var go = function (cv) {
+            if (my !== token) { return; }
+            it.rh.cov[uploader] = cv;
+            setAccount(cv.account);
+            rh = { uploader: uploader, data: cv, busy: false, progress: '' };
+            show('reihe');
+            renderRh();
+            window.scrollTo(0, 0);
+        };
+        if (cached && typeof cached === 'object') { go(cached); return Promise.resolve(); }
+        loading(true);
+        return getJson('Tpdb/ReiheCoverage/' + it.id, { uploader: uploader }).then(go)
+            .catch(fail(T('reihe.loadFailed'))).then(function () { loading(false); });
+    }
+    function renderRh() {
+        var r = rh.data, g = it.group;
+        var notes = '';
+        if (!r.account) { notes += '<div class="pp-note">' + H('common.signInToDownload') + '</div>'; }
+        var unc = r.parts.filter(function (p) { return p.uncertain; });
+        if (unc.length) { notes += '<div class="pp-note">' + H('reihe.uncertain', { list: esc(unc.map(function (p) { return p.name; }).join(', ')) }) + '</div>'; }
+        var out = '<button type="button" class="pp-link pp-back" id="ppRhBack"><span class="material-icons" aria-hidden="true">arrow_back</span>' + esc(g.name) + '</button>' +
+            '<div class="pp-head" style="margin-top:.4em"><div><h2 class="sectionTitle" style="margin:0">' + H('reihe.title', { name: esc(g.name), uploader: esc(r.uploader) }) + '</h2>' +
+            '<div class="pp-sub">' + H('common.covers', { covered: r.covered, needed: r.needed }) + (r.same ? ' · ' + H('reihe.sameApplied', { n: r.same }) : '') +
+            (r.todo ? ' · <b>' + H('reihe.new', { n: r.todo }) + '</b>' : '') + '</div>' +
+            (r.missing.length ? '<div class="pp-miss">' + fehlt(r.missing.length, esc(r.missing.join(', '))) + '</div>' : '') + '</div>' +
+            '<div class="pp-actions">' + (r.account ? '<button type="button" class="pp-btn pp-primary" id="ppRhApply"' + (r.todo && !rh.busy ? '' : ' disabled') + '>' +
+                (r.todo ? H('setAll.label', { n: r.todo }) : H('setAll.none')) + '</button>' : '') + '</div></div>' + notes +
+            (rh.progress ? '<div class="pp-note pp-ok">' + esc(rh.progress) + '<div class="pp-sub">' + H('jobs.continues') + '</div></div>' : '') +
+            (r.changes.length ? '<h3 class="pp-h">' + H('reihe.changes', { n: r.changes.length }) + '</h3><div class="pp-tiles">' + r.changes.map(rhChange).join('') + '</div>' : '') +
+            '<h3 class="pp-h">' + H('reihe.parts') + '</h3>' +
+            '<div class="pp-grid">' + r.parts.map(function (p) {
+                // knapp: „alle bereits angewendet“ statt „7 von 7 · 7 bereits angewendet“
+                var line = !p.needed ? H('reihe.noneNeeded') : p.todo ? H('sets.coverage', { covered: p.covered, needed: p.needed }) + ' · ' + H('reihe.new', { n: p.todo })
+                    : p.same && p.same === p.needed ? H('reihe.allApplied') : H('sets.coverage', { covered: p.covered, needed: p.needed });
+                var img = p.preview ? '<figure class="pp-zoom"><img loading="lazy" data-zoom="' + esc(tpImg(p.preview)) + '" src="' + esc(tpImg(p.preview)) + '" alt=""><figcaption>' + (p.todo ? H('fig.new') : H('fig.current')) + '</figcaption></figure>'
+                    : p.tag ? '<figure><img loading="lazy" src="' + esc(img(p.itemId, p.tag, 450)) + '" alt=""><figcaption>' + H('fig.current') + '</figcaption></figure>' : '<figure class="pp-none">' + H('common.noPoster') + '</figure>';
+                return '<div class="pp-card" data-k="p' + esc(p.itemId) + '">' + img + '<div class="pp-meta"><div class="pp-title">' + esc(p.name) + '</div>' +
+                    '<div class="pp-sub">' + line + '</div>' +
+                    (p.missing.length ? '<div class="pp-miss">' + fehlt(p.missing.length, esc(p.missing.slice(0, 5).join(', ')) + (p.missing.length > 5 ? ' …' : '')) + '</div>' : '') +
+                    (p.kind !== 'Sammlung' ? '<div class="pp-links"><button type="button" class="pp-link" data-part="' + esc(p.itemId) + '">' + H('reihe.openPart') + '</button></div>' : '') +
+                    '</div></div>';
+            }).join('') + '</div>' +
+            (r.sets.length ? '<p class="pp-hint" style="margin-top:1em">' + H('reihe.fromSets', { count: r.sets.length }) + r.sets.map(function (x) {
+                return '<a class="pp-link" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '<span class="material-icons pp-ext" aria-hidden="true">open_in_new</span></a> (' + H('common.posters', { count: x.used }) + ')';
+            }).join(', ') + '</p>' : '');
+        swapIn($('#ppRh'), out);
+    }
+    // aktuelles Poster: vom selben Ersteller nur aus einem anderen Set – kein Warnton
+    function nowBadge(creator, uploader) {
+        return lower(creator) === lower(uploader) ? '<span class="pp-badge" title="' + H('badge.otherSetTip') + '">' + H('badge.otherSet') + '</span>'
+            : '<span class="pp-badge pp-warn" title="' + H('badge.nowByTip') + '">' + H('badge.nowBy', { name: esc(creator) }) + '</span>';
+    }
+    function rhChange(c) {
+        var left = c.tag ? '<figure><img loading="lazy" src="' + esc(img(c.memberId, c.tag, 450)) + '" alt=""><figcaption>' + H('fig.current') + '</figcaption></figure>' : '<figure class="pp-none">' + H('fig.noPosterYet') + '</figure>';
+        var right = '<figure class="pp-zoom"><img loading="lazy" data-zoom="' + esc(tpImg(c.preview)) + '" src="' + esc(tpImg(c.preview)) + '" alt=""><figcaption>' + H('fig.new') + '</figcaption></figure>';
+        return '<div class="pp-tile" data-k="c' + esc(c.memberId) + '"><div class="pp-pair">' + left + right + '</div>' +
+            '<div class="pp-row"><span><b>' + esc(c.label) + '</b>' + (c.creator ? ' ' + nowBadge(c.creator, rh.data.uploader) : '') + '</span></div>' +
+            '<div class="pp-sub" style="font-size:.8em">' + H('reihe.fromSet', { set: esc(c.setTitle) }) + '</div>' +
+            (rh.data.account && !rh.busy ? '<div class="pp-links"><button type="button" class="pp-link" data-rhone="' + esc(c.memberId) + '">' + H('common.applyOnly') + '</button></div>' : '') + '</div>';
+    }
+    function applyReiheOne(memberId) {
+        var c = rh.data.changes.filter(function (x) { return x.memberId === memberId; })[0];
+        if (!c || rh.busy) { return; }
+        rh.busy = true;
+        loading(true);
+        post('Tpdb/Apply', { setId: c.setId, itemId: c.groupId, titleId: c.titleId, posterIds: [c.posterId] }).then(function (r) {
+            if (r.ok) { toast(T('toast.appliedFor', { label: c.label })); } else { alertMsg(T('reihe.notApplied', { errors: errText(r.errors) })); }
+            lib.stale = true;
+            if (it) { it.dirty = true; }
+        }).catch(fail(T('common.applyFailed'))).then(function () {
+            loading(false);
+            if (!rh) { return; }   // inzwischen zurückgegangen – angewendet wurde trotzdem
+            rh.busy = false;
+            return openReihe(rh.uploader, true);
+        });
+    }
+    // Plan als Hintergrundauftrag am Server (je Teil und Set) – läuft weiter, auch wenn man zurückgeht
+    function applyReihe() {
+        var plan = rh.data.plan.slice();
+        if (!plan.length || rh.busy) { return; }
+        var mine = rh;
+        mine.busy = true;
+        mine.starting = true;
+        mine.progress = T('jobs.starting');
+        renderRh();
+        startJob({
+            kind: 'reihe', title: T('reihe.title', { name: it.group.name, uploader: mine.uploader }), context: rhContext(),
+            steps: plan.map(function (x) {
+                return { setId: x.setId, itemId: x.itemId, titleId: x.titleId, posterIds: x.posterIds, label: x.labels.length > 1 ? T('jobs.stepMore', { first: x.labels[0], n: x.labels.length - 1 }) : x.labels[0] };
+            })
+        }).then(function () {
+            mine.starting = false;
+            if (rh === mine) { syncJobViews(); }
+        }, function (e) {
+            mine.starting = false;
+            mine.busy = false;
+            mine.progress = '';
+            if (rh === mine) { renderRh(); }
+            return fail(T('jobs.startFailed'))(e);
+        });
+    }
+    function backFromReihe() {
+        rh = null;
+        show('item');
+        if (it.dirty) { it.dirty = false; openItem(it.id, it.titleId); return; }
+        resumeChecks();
+    }
+    // nach Set-/Reihen-Ansicht: unterbrochene Prüfungen fortsetzen
+    function resumeChecks() {
+        var my = token;
+        if (it.rh && it.rh.data) {
+            Object.keys(it.rh.cov).forEach(function (k) { if (it.rh.cov[k] === 'pending') { delete it.rh.cov[k]; } });
+            renderReihe();
+            checkReihe(my);
+        }
+        if (it.tp && it.tp.titleId) { checkPending(my); }
+    }
+
+    // ---------- Set ----------
+    function openSet(setId) {
+        nav({ view: 'set', id: it.id, titleId: it.titleId, setId: setId });
+        token++;
+        var my = token;
+        loading(true);
+        return getJson('Tpdb/Set/' + setId, { itemId: it.id, titleId: it.titleId }).then(function (r) {
+            if (my !== token) { return; }
+            setAccount(r.account);
+            var libOpen = st && st.setId === setId && st.libOpen;
+            var again = st && st.setId === setId;
+            st = { setId: setId, data: r, sel: {}, libOpen: libOpen };
+            r.tiles.forEach(function (t) { if (t.poster && !t.same && !t.replaced) { st.sel[t.memberId] = true; } });
+            show('set');
+            renderSet();
+            if (r.others > 0) { loadSetLib(my); }
+            if (!again) { window.scrollTo(0, 0); }
+        }).catch(fail(T('set.loadFailed'))).then(function () { loading(false); });
+    }
+    function backToItem() {
+        if (!it || (st && st.standalone)) { backToLib(); return; }
+        st = null;
+        show('item');
+        if (it.dirty) { it.dirty = false; openItem(it.id, it.titleId); return; }
+        resumeChecks();
+    }
+    function renderSet() {
+        var r = st.data;
+        var withPoster = r.tiles.filter(function (t) { return t.poster; });
+        var without = r.tiles.filter(function (t) { return !t.poster; });
+        var notes = '';
+        if (!r.account) { notes += '<div class="pp-note">' + H('common.signInToDownload') + '</div>'; }
+        if (r.seasonsUncertain) { notes += '<div class="pp-note">' + H('set.seasonsUncertain') + '</div>'; }
+        var out = '<button type="button" class="pp-link pp-back" id="ppSetBack"><span class="material-icons" aria-hidden="true">arrow_back</span>' + esc(it.group.name) + '</button>' +
+            '<div class="pp-head" style="margin-top:.4em"><div><h2 class="sectionTitle" style="margin:0">' + esc(r.title) + '</h2>' +
+            '<div class="pp-sub">' + H('set.by', { name: '<b>' + esc(r.uploader || '?') + '</b>' }) + ' · ' + H('common.posters', { count: r.total }) + ' · ' + H('common.covers', { covered: r.coverage.covered, needed: r.coverage.needed }) +
+            (r.coverage.complete ? '' : ' (' + fehlt(r.coverage.missing.length, esc(r.coverage.missing.join(', ')), true) + ')') + '</div></div>' +
+            '<div class="pp-actions">' + (r.account ? '<button type="button" class="pp-btn pp-primary" id="ppSetAll"></button>' : '') +
+            '<a class="pp-btn" href="' + esc(r.url) + '" target="_blank" rel="noopener">ThePosterDB<span class="material-icons pp-ext" aria-hidden="true">open_in_new</span></a></div></div>' + notes +
+            (withPoster.length ? '<div class="pp-tiles">' + withPoster.map(setTile).join('') + '</div>' : '<div class="pp-empty">' + H('set.noPosterFor', { name: esc(it.group.name) }) + '</div>');
+        if (without.length && withPoster.length) { out += '<p class="pp-hint" style="margin-top:1em">' + H('set.notInSet', { list: esc(without.map(function (t) { return t.label; }).join(', ')) }) + '</p>'; }
+        out += '<div id="ppSetLib"></div>';
+        // eine Leiste für beides: die Poster dieses Titels und die weiteren Titel aus „Auch in diesem Set“ (am Ende, damit sie auch dort mitläuft)
+        if (r.account) { out += '<div class="pp-bar" id="ppSetBar"><span id="ppSelCount"></span><button type="button" class="pp-btn pp-primary" id="ppSetApply">' + H('set.applySelected') + '</button></div>'; }
+        $('#ppSet').innerHTML = out;
+        refreshSel();
+    }
+    function setTile(t) {
+        var p = t.poster, sel = !!st.sel[t.memberId];
+        var left = t.tag ? '<figure><img loading="lazy" src="' + esc(img(t.memberId, t.tag, 450)) + '" alt=""><figcaption>' + H('fig.current') + '</figcaption></figure>' : '<figure class="pp-none">' + H('fig.noPosterYet') + '</figure>';
+        var right = '<figure class="pp-zoom"><img loading="lazy" data-zoom="' + esc(tpImg(p.preview)) + '" src="' + esc(tpImg(p.preview)) + '" alt=""><figcaption>' + H('fig.new') + '</figcaption>' +
+            heart(p.posterId, p.liked, p.canLike, { setId: st.setId, page: p.page }) + '</figure>';
+        var b = [];
+        if (t.same) { b.push('<span class="pp-badge pp-done" title="' + H('badge.currentTip') + '">' + H('badge.applied') + '</span>'); }
+        else if (t.covered && t.creator) { b.push(nowBadge(t.creator, st.data.uploader)); }
+        else if (t.replaced) { b.push('<span class="pp-badge pp-warn" title="' + H('set.replacedTip') + '">' + H('item.replaced') + '</span>'); }
+        var links = [];
+        if (st.data.account && !t.same) { links.push('<button type="button" class="pp-link" data-one="' + esc(t.memberId) + '">' + H('common.applyOnly') + '</button>'); }
+        if (t.covered && t.hasBackup) { links.push('<button type="button" class="pp-link" data-undo="' + esc(t.memberId) + '" data-label="' + esc(t.label) + '">' + H('common.restore') + '</button>'); }
+        return '<div class="pp-tile' + (sel ? ' pp-sel' : '') + '" data-member="' + esc(t.memberId) + '"><div class="pp-pair">' + left + right + '</div>' +
+            '<label class="pp-row">' + (st.data.account && !t.same ? '<input type="checkbox" class="pp-chk"' + (sel ? ' checked' : '') + '>' : '') +
+            '<span><b>' + esc(t.label) + '</b> ' + b.join(' ') + '</span></label>' +
+            (links.length ? '<div class="pp-links">' + links.join('') + '</div>' : '') + '</div>';
+    }
+    function selMembers() { return Object.keys(st.sel).filter(function (k) { return st.sel[k]; }); }
+    function openMembers() { return st.data.tiles.filter(function (t) { return t.poster && !t.same; }).map(function (t) { return t.memberId; }); }
+    // weitere Titel aus „Auch in diesem Set“ (nur in der Set-Ansicht eines Titels): ausgewählte bzw. vorgeschlagene, die noch etwas brauchen
+    function libRows(pick) {
+        if (!st.lib || st.standalone) { return []; }
+        return st.lib.rows.filter(function (x) { return x.todo && x.posterIds.length && pick(x); });
+    }
+    function posterSum(rows) { return rows.reduce(function (a, x) { return a + x.posterIds.length; }, 0); }
+    function refreshSel() {
+        if (!st.data) { return; }
+        var n = selMembers().length, rows = libRows(function (x) { return st.libSel[x.itemId]; }), m = posterSum(rows);
+        var sugg = libRows(function (x) { return x.suggested; }), all = openMembers().length + posterSum(sugg);
+        var busy = !!st.libProgress, more = T('sel.titles', { count: rows.length });
+        var c = $('#ppSelCount'), b = $('#ppSetApply'), bar = $('#ppSetBar'), a = $('#ppSetAll');
+        if (c) {
+            c.textContent = busy ? st.libProgress : !n && !rows.length ? T('sel.none')
+                : !rows.length ? T('sel.own', { count: n }) : !n ? T('sel.more', { count: m, more: more }) : T('sel.both', { count: n + m, m: m, more: more });
+        }
+        if (b) { b.disabled = busy || (!n && !rows.length); }
+        if (bar) { bar.hidden = !busy && !openMembers().length && !libRows(function () { return true; }).length; }
+        if (a) {
+            a.disabled = busy || !all;
+            a.textContent = all ? T('setAll.label', { n: all }) : T('setAll.none');
+            a.title = sugg.length ? T('setAll.tip', { count: sugg.length }) : '';
+        }
+    }
+    // Nur dieser Titel: sofort; mit weiteren Titeln: ein gemeinsamer Auftrag am Server (dieser Titel zuerst)
+    function applyCombined(memberIds, rowIds) {
+        if (!rowIds.length) { applySet(memberIds, true); return; }
+        applySetLib(rowIds, memberIds);
+    }
+    // remember: „Alle/Ausgewählte anwenden“ – der Server merkt das Set, wenn es noch andere Titel hat (wie der Auftrag)
+    function applySet(memberIds, remember) {
+        var ids = {};
+        memberIds.forEach(function (m) { ids[m] = true; });
+        var posterIds = st.data.tiles.filter(function (t) { return t.poster && ids[t.memberId]; }).map(function (t) { return t.poster.posterId; });
+        if (!posterIds.length) { return; }
+        var mySt = st, myIt = it;
+        loading(true);
+        // „fehlgeschlagen“ nur, wenn die Anfrage scheitert – das Neuladen danach ist Nebensache (Ansicht evtl. schon verlassen)
+        post('Tpdb/Apply', { setId: mySt.setId, itemId: myIt.id, titleId: myIt.titleId, posterIds: posterIds, remember: !!remember }).then(function (r) {
+            var msg = T('set.applied', { count: r.ok }) + (r.remembered ? ' ' + T('jobs.remembered') : '');
+            if (r.errors.length) { alertMsg(T('set.withErrors', { msg: msg, errors: errText(r.errors) })); } else { toast(msg); }
+            if (r.remembered) { loadRemembered(); }
+            return afterApply(mySt, myIt);
+        }, fail(T('common.applyFailed'))).then(function () { loading(false); });
+    }
+    // Nach Anwenden/Wiederherstellen: offene Ansicht auffrischen – aber nur, wenn es noch dieselbe ist
+    function afterApply(mySt, myIt) {
+        lib.stale = true;
+        if (myIt) { myIt.dirty = true; }
+        if (mySt && st === mySt) { return mySt.standalone ? openSetLib(mySt.setId) : openSet(mySt.setId); }
+        if (myIt && it === myIt && !st && !rh) {
+            return getJson('Item/' + myIt.id).then(function (g) { if (it === myIt && !st) { it.group = g; renderItemHead(); } }, function () { });
+        }
+        return null;
+    }
+
+    // ---------- Set für die ganze Bibliothek ----------
+    function setIdFrom(text) {
+        var m = /theposterdb\.com\/set\/(\d{1,10})/i.exec(text || '') || /^\s*(\d{1,10})\s*$/.exec(text || '');
+        return m ? m[1] : null;
+    }
+    function openPasted(input) {
+        var id = setIdFrom(input && input.value);
+        if (!id) { alertMsg(T('setlib.badLink')); return; }
+        openSetLib(id);
+    }
+    function openSetLib(setId) {
+        nav({ view: 'setlib', setId: setId });
+        token++;
+        var my = token;
+        var libOpen = true;
+        st = { setId: setId, standalone: true, sel: {}, libOpen: libOpen };
+        show('set');
+        $('#ppSet').innerHTML = '<button type="button" class="pp-link pp-back" id="ppSetBack"><span class="material-icons" aria-hidden="true">arrow_back</span>' + H(fromCfg() ? 'settings.title' : 'item.back') + '</button><div id="ppSetLib"><div class="pp-empty">' + H('setlib.matchingSet') + '</div></div>';
+        window.scrollTo(0, 0);
+        return loadSetLib(my);
+    }
+    function loadSetLib(my) {
+        var box = $('#ppSetLib');
+        if (!box || !st) { return; }
+        if (!st.standalone) {
+            box.innerHTML = '<details class="pp-fold"><summary>' + H('setlib.alsoInSet') + ' <span class="pp-sub">· ' + H('setlib.matching') + '</span></summary></details>';
+        }
+        return getJson('Tpdb/SetLibrary/' + st.setId, st.standalone ? null : { itemId: it.id }).then(function (r) {
+            if (my !== token || !st) { return; }
+            setAccount(r.account);
+            st.lib = r;
+            st.libSel = {};
+            r.rows.forEach(function (x) { if (x.suggested) { st.libSel[x.itemId] = true; } });
+            renderSetLib();
+        }).catch(function (e) {
+            if (my !== token || !$('#ppSetLib')) { return; }
+            $('#ppSetLib').innerHTML = '<div class="pp-note">' + H('setlib.matchFailed') + '</div>';
+            if (st && st.standalone) { return fail(T('set.loadFailed'))(e); }
+        });
+    }
+    function slNotes(x) {
+        var n = [];
+        if (x.ignored) { n.push(T('common.hiddenBadge')); }
+        if (x.seasonsUnknown) { n.push(T('setlib.seasonsUnknown')); }
+        else if (x.seasonsUncertain) { n.push(T('setlib.seasonsUncertain')); }
+        if (!x.complete && x.missing.length) { n.push(T('common.missingInline', { count: x.missing.length, list: x.missing.slice(0, 4).join(', ') + (x.missing.length > 4 ? ' …' : '') })); }
+        if (x.others.length) { n.push(T('badge.nowBy', { name: x.others.join(', ') })); }
+        if (x.replaced) { n.push(T('setlib.replaced', { count: x.replaced })); }
+        return n;
+    }
+    function slRow(x) {
+        var acc = st.lib.account, sel = !!st.libSel[x.itemId];
+        var left = x.main.tag ? '<figure><img loading="lazy" src="' + esc(img(x.main.memberId, x.main.tag, 180)) + '" alt=""><figcaption>' + H('fig.current') + '</figcaption></figure>' : '<figure class="pp-none" title="' + H('common.noPoster') + '">–</figure>';
+        var right = '<figure class="pp-zoom"><img loading="lazy" data-zoom="' + esc(tpImg(x.main.preview)) + '" src="' + esc(tpImg(x.main.preview)) + '" alt=""><figcaption>' + H('fig.new') + '</figcaption></figure>';
+        var line = T('kind.' + x.kind) + (x.needed > 1 ? ' · ' + T('sets.coverage', { covered: x.covered, needed: x.needed }) : '') + ' · ' + (x.todo ? T('reihe.new', { n: x.todo }) : T('badge.applied'));
+        var notes = slNotes(x);
+        var links = [];
+        if (acc && x.todo) { links.push('<button type="button" class="pp-link" data-slone="' + esc(x.itemId) + '">' + H('setlib.applyOnlyThis') + '</button>'); }
+        links.push('<button type="button" class="pp-link" data-slopen="' + esc(x.itemId) + '">' + H('setlib.openTitle') + '</button>');
+        return '<div class="pp-tile pp-lrow' + (sel ? ' pp-sel' : '') + '" data-lrow="' + esc(x.itemId) + '" data-k="l' + esc(x.itemId) + '"><div class="pp-lthumbs">' + left + right + '</div><div class="pp-ltext">' +
+            '<label class="pp-row">' + (acc && x.todo ? '<input type="checkbox" class="pp-lchk"' + (sel ? ' checked' : '') + '>' : '') +
+            '<span><b>' + esc(x.name) + yr(x.year) + '</b>' + (x.suggested ? ' <span class="pp-badge pp-open" title="' + H('badge.suggestedTip') + '">' + H('badge.suggested') + '</span>' : '') + '</span></label>' +
+            '<div class="pp-sub">' + esc(line) + '</div>' +
+            (notes.length ? '<div class="pp-miss">' + esc(notes.join(' · ')) + '</div>' : '') +
+            '<div class="pp-links">' + links.join('') + '</div></div></div>';
+    }
+    function renderSetLib() {
+        var r = st.lib, box = $('#ppSetLib');
+        if (!box || !r) { return; }
+        var rows = r.rows;
+        var rest = r.notInLibrary ? '<details class="pp-outside"><summary>' + (r.notInLibraryPosters > r.notInLibrary ? H('setlib.outsidePosters', { count: r.notInLibrary, posters: r.notInLibraryPosters }) : H('setlib.outside', { count: r.notInLibrary })) + '</summary>' +
+            '<div class="pp-sub">' + esc((r.notInLibraryTitles || []).join(' · ')) + '</div></details>' : '';
+        var head = st.standalone ? '<div class="pp-head" style="margin-top:.4em"><div><h2 class="sectionTitle" style="margin:0">' + esc(r.title) + '</h2>' +
+            '<div class="pp-sub">' + H('set.by', { name: '<b>' + esc(r.uploader || '?') + '</b>' }) + ' · ' + H('common.posters', { count: r.total }) + ' · ' + H('setlib.inLibrary', { count: rows.length }) + '</div></div>' +
+            '<div class="pp-actions"><a class="pp-btn" href="' + esc(r.url) + '" target="_blank" rel="noopener">ThePosterDB<span class="material-icons pp-ext" aria-hidden="true">open_in_new</span></a></div></div>' : '';
+        if (!rows.length) {
+            box.innerHTML = st.standalone ? head + '<div class="pp-empty">' + H('setlib.noneInLibrary') + '</div>' + rest : rest;
+            return;
+        }
+        var sugg = rows.filter(function (x) { return x.suggested; }).length;
+        var mem = r.remembered
+            ? '<div class="pp-note pp-ok">' + (r.remembered.autoApplied ? H('setlib.rememberedSinceCount', { date: esc(fmtDate(r.remembered.since)), count: r.remembered.autoApplied }) : H('setlib.rememberedSince', { date: esc(fmtDate(r.remembered.since)) })) +
+                ' <button type="button" class="pp-link" id="ppSlForget">' + H('common.forget') + '</button></div>'
+            : '<div class="pp-links" style="margin:.4em 0"><button type="button" class="pp-link" id="ppSlRemember" title="' + H('setlib.rememberTip') + '">' + H('setlib.remember') + '</button></div>';
+        var body = (st.libProgress && st.standalone ? '<div class="pp-note pp-ok">' + esc(st.libProgress) + '<div class="pp-sub">' + H('jobs.continues') + '</div></div>' : '') +
+            (r.account ? '' : '<div class="pp-note">' + H('common.signInToDownload') + '</div>') + mem +
+            '<div class="pp-lrows">' + rows.map(slRow).join('') + '</div>' +
+            (r.account && st.standalone ? '<div class="pp-bar" style="margin:.9em 0;align-items:center"><span class="pp-sub" id="ppSlCount"></span><button type="button" class="pp-btn pp-primary" id="ppSlApply">' + H('set.applySelected') + '</button></div>' : '') + rest;
+        swapIn(box, st.standalone
+            ? head + body
+            : '<details class="pp-fold"' + (st.libOpen ? ' open' : '') + '><summary id="ppSlSum">' + H('setlib.foldSum', { count: rows.length }) +
+                (sugg ? ' <span class="pp-sub">· ' + H('setlib.suggested', { n: sugg }) + '</span>' : '') + '</summary>' + body + '</details>');
+        refreshSlSel();
+    }
+    function refreshSlSel() {
+        if (!st.standalone) { refreshSel(); return; }
+        var rows = st.lib.rows.filter(function (x) { return st.libSel[x.itemId] && x.todo; });
+        var n = rows.reduce(function (a, x) { return a + x.posterIds.length; }, 0);
+        var c = $('#ppSlCount'), b = $('#ppSlApply');
+        if (c) { c.textContent = rows.length ? T('setlib.titles', { count: rows.length }) + ', ' + T('common.posters', { count: n }) : T('sel.none'); }
+        if (b) { b.disabled = !rows.length || !!st.libProgress; }
+    }
+    function rememberSet(on) {
+        var setId = st.setId, my = token;
+        return postQuiet('Tpdb/RememberSet', { setId: setId, remember: on }).then(function () {
+            if (my !== token || !st || !st.lib) { return; }
+            st.lib.remembered = on ? { since: new Date().toISOString(), autoApplied: 0 } : null;
+            renderSetLib();
+            loadRemembered();
+        }, fail(on ? T('setlib.rememberFailed') : T('setlib.forgetFailed')));
+    }
+    // Ausgewählte Titel als Hintergrundauftrag am Server; danach wird das Set gemerkt (falls noch nicht)
+    function applySetLib(ids, memberIds) {
+        var rows = st.lib.rows.filter(function (x) { return ids.indexOf(x.itemId) >= 0 && x.posterIds.length; });
+        if (!rows.length || st.libProgress) { return; }
+        var mine = st, setId = st.setId;
+        var steps = rows.map(function (x) { return { setId: setId, itemId: x.itemId, titleId: x.titleId, posterIds: x.posterIds, label: x.name }; });
+        if (memberIds && memberIds.length && st.data && it) {
+            var want = {};
+            memberIds.forEach(function (m) { want[m] = true; });
+            var own = st.data.tiles.filter(function (t) { return t.poster && want[t.memberId]; }).map(function (t) { return t.poster.posterId; });
+            if (own.length) { steps.unshift({ setId: setId, itemId: it.id, titleId: it.titleId, posterIds: own, label: it.group.name }); }
+        }
+        mine.libStarting = true;
+        mine.libProgress = T('jobs.starting');
+        renderSetLib();
+        startJob({
+            kind: 'set', title: (mine.lib.title || T('set.fallbackName', { id: setId })) + ' – ' + (mine.lib.uploader || '?'), context: 'set:' + setId,
+            rememberSetId: mine.lib.remembered ? null : setId,
+            steps: steps
+        }).then(function () {
+            mine.libStarting = false;
+            if (st === mine) { syncJobViews(); }
+        }, function (e) {
+            mine.libStarting = false;
+            mine.libProgress = '';
+            if (st === mine) { renderSetLib(); }
+            return fail(T('jobs.startFailed'))(e);
+        });
+    }
+    // Gemerkte Sets: je Set zwei kurze Zeilen, Entfernen als Symbol; ab 6 Sets eingeklappt
+    var memSets = { list: [], all: false };
+    function loadRemembered() {
+        return getJson('Tpdb/RememberedSets').then(function (list) { memSets.list = list; renderRemembered(); }).catch(function () { });
+    }
+    function renderRemembered() {
+        var box = $('#ppMemList'), list = memSets.list;
+        if (!box) { return; }
+        var shown = memSets.all || list.length <= 6 ? list : list.slice(0, 5);
+        box.innerHTML = list.length ? shown.map(function (m) {
+            var name = m.title || T('set.fallbackName', { id: m.setId });
+            return '<div class="pp-mem"><div><button type="button" class="pp-link" data-slset="' + esc(m.setId) + '">' + esc(name) + '</button>' +
+                '<span class="pp-sub">' + H('set.by', { name: esc(m.uploader || '?') }) + ' · ' + H('mem.since', { date: esc(fmtDate(m.since)) }) +
+                (m.autoApplied ? ' · ' + H('mem.autoApplied', { count: m.autoApplied }) : '') + '</span></div>' +
+                '<button type="button" class="pp-icon" data-memforget="' + esc(m.setId) + '" title="' + H('common.forget') + '" aria-label="' + H('mem.forgetAria', { name: esc(name) }) + '">' +
+                '<span class="material-icons" aria-hidden="true">close</span></button></div>';
+        }).join('') + (shown.length < list.length ? '<div class="pp-links"><button type="button" class="pp-link" id="ppMemAll">' + H('mem.showAll', { n: list.length }) + '</button></div>' : '') +
+            '<p class="pp-hint" style="margin-top:.6em">' + H('mem.hint') + '</p>'
+            : '<p class="pp-hint">' + H('mem.empty') + '</p>';
+    }
+
+    // ---------- Hintergrundaufträge (Reihe, Set für die ganze Bibliothek) ----------
+    // Laufen am Server weiter, auch wenn man zurückgeht oder die Seite schließt; hier wird nur der Fortschritt abgefragt.
+    var jobs = { list: [], timer: null };
+    function jobRunning(j) { return j.state === 'queued' || j.state === 'running'; }
+    function jobSeen(id) {
+        try { return (sessionStorage.getItem('pp-jobs-seen') || '').split(',').indexOf(id) >= 0; } catch (e) { return false; }
+    }
+    function markJobSeen(id) {
+        try {
+            var seen = (sessionStorage.getItem('pp-jobs-seen') || '').split(',').filter(Boolean);
+            seen.push(id);
+            sessionStorage.setItem('pp-jobs-seen', seen.slice(-50).join(','));
+        } catch (e) { }
+    }
+    function rhContext() { return rh && it ? 'reihe:' + it.id + ':' + rh.uploader : null; }
+    function setContext() { return st ? 'set:' + st.setId : null; }
+    function jobFor(context) {
+        if (!context) { return null; }
+        for (var i = 0; i < jobs.list.length; i++) {
+            if (jobs.list[i].context === context && jobRunning(jobs.list[i])) { return jobs.list[i]; }
+        }
+        return null;
+    }
+    function jobLine(j) {
+        return j.state === 'queued' ? T('jobs.waiting')
+            : T(j.current ? 'jobs.applyingItem' : 'jobs.applying', { i: Math.min(j.done + 1, j.total), total: j.total, current: j.current });
+    }
+    function pageActive() { return document.body.contains(page) && page.offsetParent !== null; }
+    function startJob(body) {
+        return post('Tpdb/Jobs', body).then(function (j) {
+            jobs.list = [j].concat(jobs.list.filter(function (x) { return x.id !== j.id; }));
+            renderJobs();
+            clearTimeout(jobs.timer);
+            jobs.timer = setTimeout(pollJobs, 1200);
+            return j;
+        });
+    }
+    function pollJobs() {
+        clearTimeout(jobs.timer);
+        jobs.timer = null;
+        return getJson('Tpdb/Jobs').then(function (list) {
+            jobs.list = list;
+            list.filter(function (j) { return !jobRunning(j) && !jobSeen(j.id); }).reverse().forEach(function (j) { markJobSeen(j.id); jobDone(j); });
+            renderJobs();
+            if (list.some(jobRunning) && pageActive()) { jobs.timer = setTimeout(pollJobs, 1500); }
+        }, function () {
+            if (pageActive()) { jobs.timer = setTimeout(pollJobs, 5000); }
+        });
+    }
+    function jobDone(j) {
+        var errs = j.errors || [];
+        var parts = [];
+        if (j.state === 'cancelled') { parts.push(T('jobs.cancelled')); }
+        parts.push(T('set.applied', { count: j.ok }));
+        if (j.remembered) { parts.push(T('jobs.remembered')); }
+        if (errs.length) { parts.push(T(errs.length > 5 ? 'jobs.errorsMore' : 'jobs.errors', { errors: errText(errs.slice(0, 5)) })); }
+        var msg = T('jobs.done', { title: j.title, text: parts.join(' ') });
+        if (errs.length || j.state === 'cancelled') { alertMsg(msg); } else { toast(msg); }
+        lib.stale = true;
+        if (it) { it.dirty = true; }
+        if (j.remembered) { loadRemembered(); }
+        if (rh && j.context === rhContext()) {
+            rh.busy = false;
+            rh.progress = '';
+            openReihe(rh.uploader, true);
+        } else if (st && j.context === setContext()) {
+            st.libProgress = '';
+            st.libOpen = true;
+            if (st.standalone) { openSetLib(st.setId); } else { openSet(st.setId); }
+        } else if ($('#ppLib').style.display !== 'none') {
+            loadLib();
+        }
+    }
+    function renderJobs() {
+        var box = $('#ppJobs');
+        if (!box) { return; }
+        var here = [rhContext(), setContext()];
+        box.innerHTML = jobs.list.filter(function (j) { return jobRunning(j) && here.indexOf(j.context) < 0; }).map(function (j) {
+            return '<div class="pp-note pp-ok pp-job"><b>' + esc(j.title) + '</b> · ' + esc(jobLine(j)) +
+                '<div class="pp-sub">' + H('jobs.continuesPage') + '</div></div>';
+        }).join('');
+        syncJobViews();
+    }
+    // Fortschritt in der offenen Reihen- bzw. Set-Ansicht (auch nach dem Zurückkommen)
+    function syncJobViews() {
+        if (rh && !rh.starting) {
+            var a = jobFor(rhContext()), p = a ? jobLine(a) : '';
+            if (p !== rh.progress || !!a !== rh.busy) {
+                rh.progress = p;
+                rh.busy = !!a;
+                renderRh();
+            }
+        }
+        if (st && st.lib && !st.libStarting) {
+            var b = jobFor(setContext()), q = b ? jobLine(b) : '';
+            if (q !== (st.libProgress || '')) {
+                st.libProgress = q;
+                renderSetLib();
+            }
+        }
+    }
+
+    // ---------- Gemeinsam ----------
+    function undo(id, label) {
+        ask(T('undo.ask', { label: label }), T('common.restore'), function () { undoNow(id); });
+    }
+    function undoNow(id) {
+        var mySt = st, myIt = it;
+        loading(true);
+        post('Undo', { itemIds: [id] }).then(function (r) {
+            if (r.errors.length) { alertMsg(r.errors[0].message); }
+            if (!mySt && myIt && it === myIt && !rh) { lib.stale = true; return openItem(myIt.id, myIt.titleId); }
+            return afterApply(mySt, myIt);
+        }, fail(T('undo.failed'))).then(function () { loading(false); });
+    }
+    function like(btn) {
+        var posterId = btn.getAttribute('data-like');
+        if (btn.getAttribute('data-can') !== '1') {
+            if (!account) { toast(T('heart.signInToast')); return; }
+            window.open(st ? st.data.url : (it && it.tp && it.tp.title ? it.tp.title.url : 'https://theposterdb.com'), '_blank', 'noopener');
+            return;
+        }
+        var ctx = JSON.parse(btn.getAttribute('data-ctx') || '{}');
+        btn.disabled = true;
+        post('Tpdb/Like', { posterId: posterId, setId: ctx.setId || null, titleId: ctx.titleId || null, season: ctx.season || null, page: ctx.page || 1, language: ctx.lang || null }).then(function (r) {
+            var mark = function (x) { if (x && x.posterId === posterId) { x.liked = r.liked; } };
+            if (st) { st.data.tiles.forEach(function (t) { mark(t.poster); }); }
+            if (it && it.tp) { it.tp.sets.forEach(mark); }
+            if (it && it.singles) { it.singles.posters.forEach(mark); }
+            page.querySelectorAll('.pp-heart[data-like="' + posterId + '"]').forEach(function (h) {
+                h.classList.toggle('pp-liked', !!r.liked);
+                h.setAttribute('aria-pressed', r.liked ? 'true' : 'false');
+                h.querySelector('.material-icons').textContent = r.liked ? 'favorite' : 'favorite_border';
+            });
+        }).catch(fail(T('like.failed'))).then(function () { btn.disabled = false; });
+    }
+
+    // ---------- Einstellungen ----------
+    function loadSettings() {
+        ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (c) {
+            $('#ppAliases').value = c.Aliases || '';
+            $('#ppCreators').value = c.PreferredCreators || '';
+            fillLangs(c.TpdbLanguage || '');
+            $('#ppAutoSeasons').checked = c.AutoNewSeasons !== false;
+            $('#ppAutoGaps').checked = c.AutoFillGaps !== false;
+            $('#ppUa').value = c.UserAgent || '';
+            $('#ppProviderAuto').checked = c.ProviderInAutoRefresh === true;
+        });
+    }
+    // Sprachen für „Bevorzugte Sprache auf ThePosterDB“: textlos und die gängigen, nach Namen in der Anzeigesprache
+    var TP_LANGS = ['ar', 'cs', 'da', 'de', 'el', 'en', 'es', 'fi', 'fr', 'he', 'hi', 'hu', 'id', 'it', 'ja', 'ko', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sv', 'th', 'tr', 'uk', 'vi', 'zh'];
+    function fillLangs(cur) {
+        var list = TP_LANGS.slice();
+        if (cur && cur !== 'txt' && list.indexOf(cur) < 0) { list.push(cur); }
+        list.sort(function (a, b) { return langName(a).localeCompare(langName(b), I18N.lang); });
+        $('#ppTpLang').innerHTML = '<option value="">' + H('settings.tpdbLangNone') + '</option><option value="txt">' + H('lang.textless') + '</option>' +
+            list.map(function (l) { return '<option value="' + esc(l) + '">' + esc(langName(l)) + '</option>'; }).join('');
+        $('#ppTpLang').value = cur;
+    }
+    function saveSettings() {
+        loading(true);
+        ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (c) {
+            c.Aliases = $('#ppAliases').value;
+            c.TpdbLanguage = $('#ppTpLang').value;
+            c.PreferredCreators = $('#ppCreators').value;
+            c.AutoNewSeasons = $('#ppAutoSeasons').checked;
+            c.AutoFillGaps = $('#ppAutoGaps').checked;
+            c.ProviderInAutoRefresh = $('#ppProviderAuto').checked;
+            c.UserAgent = $('#ppUa').value.trim();
+            return ApiClient.updatePluginConfiguration(PLUGIN_ID, c);
+        }).then(function (result) { Dashboard.processPluginConfigurationUpdateResult(result); })
+          .catch(function () { alertMsg(T('common.saveFailed')); }).then(function () { loading(false); });
+    }
+
+    // ---------- Ereignisse ----------
+    $('#ppAccount').addEventListener('submit', function (ev) { ev.preventDefault(); tpLogin(ev.target); });
+    $('#ppAccount').addEventListener('click', function (ev) {
+        var id = ev.target.id;
+        if (id === 'ppTpLogout') { tpLogout(); }
+        else if (id === 'ppTpOpen' || id === 'ppTpClose') {
+            accountOpen = id === 'ppTpOpen';
+            renderAccount();
+            var f = $('#ppAccount input[name=login]');
+            if (f) { f.focus(); }
+        }
+    });
+    var qTimer;
+    $('#ppQ').addEventListener('input', function () { clearTimeout(qTimer); qTimer = setTimeout(function () { lib.q = $('#ppQ').value; lib.show = 60; renderLib(); }, 150); });
+    $('#ppSort').addEventListener('change', function () { lib.sort = this.value; renderLib(); });
+    $('#ppSettingsForm').addEventListener('submit', function (ev) { ev.preventDefault(); saveSettings(); return false; });
+    $('#ppSetUrlLib').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { openPasted(ev.target); } });
+    function hit(ev) { return ev.target.closest('button,a,input,select,textarea,summary,[data-zoom]') || ev.target; }
+    page.addEventListener('keydown', function (ev) {
+        var t = ev.target;
+        if ((ev.key === 'Enter' || ev.key === ' ') && t.classList && t.classList.contains('pp-click')) { ev.preventDefault(); t.click(); }
+    });
+    $('#ppLib').addEventListener('click', function (ev) {
+        var t = hit(ev), a;
+        if ((a = t.getAttribute('data-kind')) !== null) { lib.kind = a; lib.show = 60; renderLib(); return; }
+        if ((a = t.getAttribute('data-status')) !== null) { lib.status = a; lib.show = 60; renderLib(); return; }
+        if (t.id === 'ppMore') { lib.show += 60; renderLib(); return; }
+        if ((a = t.getAttribute('data-ign')) !== null) { ev.stopPropagation(); setIgnored(a, t.getAttribute('data-on') === '1'); return; }
+        var card = t.closest('.pp-card[data-item]');
+        if (card) { openItem(card.getAttribute('data-item')); }
+    });
+    $('#ppCfg').addEventListener('click', function (ev) {
+        var t = hit(ev), a;
+        if (t.id === 'ppMemAll') { memSets.all = true; renderRemembered(); return; }
+        if (t.id === 'ppTpLogout') { tpLogout(); return; }
+        if ((a = t.getAttribute('data-slset')) !== null) { openSetLib(a); return; }
+        if ((a = t.getAttribute('data-memforget')) !== null) { postQuiet('Tpdb/RememberSet', { setId: a, remember: false }).then(loadRemembered, fail(T('setlib.forgetFailed'))); return; }
+        if (t.id === 'ppSetUrlLibGo') { openPasted($('#ppSetUrlLib')); }
+    });
+    // Reiter: Klick wechselt, Pfeiltasten/Pos1/Ende wandern (Muster „Tabs“ der WAI-ARIA)
+    $('#ppTabs').addEventListener('click', function (ev) {
+        var b = ev.target.closest('[data-tab]');
+        if (!b) { return; }
+        var to = b.getAttribute('data-tab');
+        if (to === 'cfg' && !cfg) { openCfg(); }
+        else if (to === 'lib' && cfg) { goUp(null, backToLib); }
+    });
+    $('#ppTabs').addEventListener('keydown', function (ev) {
+        var tabs = [].slice.call(this.querySelectorAll('[role=tab]')), i = tabs.indexOf(ev.target);
+        var n = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[ev.key];
+        if (i < 0 || n === undefined) { return; }
+        ev.preventDefault();
+        n = (n + tabs.length) % tabs.length;
+        tabs[n].focus();
+        tabs[n].click();
+    });
+    $('#ppItem').addEventListener('click', function (ev) {
+        var t = hit(ev), a;
+        var h = t.closest('.pp-heart');
+        if (h) { ev.stopPropagation(); like(h); return; }
+        if (t.id === 'ppBack') { goUp(null, backToLib); return; }
+        if (t.id === 'ppAuto') { var id0 = it.id; postQuiet('Tpdb/Choose', { itemId: id0, titleId: null }).then(function () { if (it && it.id === id0) { openItem(id0); } }); return; }
+        if (t.id === 'ppTpGo') { searchTitle(); return; }
+        if (t.id === 'ppTpEdit') { it.tpOpen = !it.tpOpen; it.searchHits = it.tpOpen ? it.searchHits : null; renderTpHead(); if (it.tpOpen && $('#ppTpTerm')) { $('#ppTpTerm').focus(); } return; }
+        if (t.id === 'ppMapToggle') { it.mapOpen = !it.mapOpen; renderSeasons(); return; }
+        var sum = t.closest('summary');
+        if (sum && sum.id === 'ppNowSum') { it.nowOpen = !sum.parentElement.open; return; }
+        if (sum && sum.id === 'ppSinSum') { it.singlesOpen = !sum.parentElement.open; if (it.singlesOpen && !it.singles) { loadSingles(token); } return; }
+        if (t.id === 'ppPartial') { it.showPartial = !it.showPartial; renderSets(); return; }
+        if (t.id === 'ppMapSave') { saveMap(false); return; }
+        if (t.id === 'ppMapDel') { saveMap(true); return; }
+        if (t.id === 'ppSinMore') { loadSingles(token, true); return; }
+        if ((a = t.getAttribute('data-title')) !== null) { chooseTitle(a); return; }
+        if ((a = t.getAttribute('data-ign')) !== null) { setIgnored(a, t.getAttribute('data-on') === '1'); return; }
+        if ((a = t.getAttribute('data-undo')) !== null) { undo(a, t.getAttribute('data-label')); return; }
+        if (t.getAttribute('data-apply1') !== null) { applySingle(t); return; }
+        if ((a = t.getAttribute('data-openset')) !== null) { openSet(a); return; }
+        if (t.id === 'ppRhAll') { it.rh.all = true; renderReihe(); return; }
+        var rc = t.closest('.pp-card[data-rh]');
+        if (rc) { openReihe(rc.getAttribute('data-rh')); return; }
+        if ((a = t.getAttribute('data-zoom')) !== null) { zoom(a); return; }
+        var card = t.closest('.pp-card[data-set]');
+        if (card) { openSet(card.getAttribute('data-set')); }
+    });
+    $('#ppItem').addEventListener('keydown', function (ev) {
+        if (ev.target.id === 'ppTpTerm' && ev.key === 'Enter') { searchTitle(); }
+    });
+    $('#ppItem').addEventListener('change', function (ev) {
+        var t = ev.target;
+        if (t.id === 'ppSinMember') { it.singlesMember = t.value; it.singlesSeason = null; loadSingles(token); }
+        else if (t.id === 'ppSinSeason') { it.singlesSeason = t.value; loadSingles(token); }
+    });
+    $('#ppSet').addEventListener('click', function (ev) {
+        var t = hit(ev), a;
+        var h = t.closest('.pp-heart');
+        if (h) { ev.stopPropagation(); like(h); return; }
+        if (t.id === 'ppSetBack') {
+            if (st && st.standalone && fromCfg()) { goUp({ view: 'cfg' }, openCfg); return; }
+            goUp(st && st.standalone || !it ? null : { view: 'item', id: it.id, titleId: it.titleId }, backToItem); return;
+        }
+        if (t.id === 'ppSetAll') { applyCombined(openMembers(), libRows(function (x) { return x.suggested; }).map(function (x) { return x.itemId; })); return; }
+        if (t.id === 'ppSetApply') { applyCombined(selMembers(), libRows(function (x) { return st.libSel[x.itemId]; }).map(function (x) { return x.itemId; })); return; }
+        if ((a = t.getAttribute('data-one')) !== null) { applySet([a]); return; }
+        var sum = t.closest('summary');
+        if (sum && sum.id === 'ppSlSum') { st.libOpen = !sum.parentElement.open; return; }
+        if (t.id === 'ppSlApply') { applySetLib(Object.keys(st.libSel).filter(function (k) { return st.libSel[k]; })); return; }
+        if (t.id === 'ppSlRemember') { rememberSet(true); return; }
+        if (t.id === 'ppSlForget') { rememberSet(false); return; }
+        if ((a = t.getAttribute('data-slone')) !== null) { applySetLib([a]); return; }
+        if ((a = t.getAttribute('data-slopen')) !== null) { st = null; openItem(a); return; }
+        if ((a = t.getAttribute('data-undo')) !== null) { undo(a, t.getAttribute('data-label')); return; }
+        if ((a = t.getAttribute('data-zoom')) !== null) { zoom(a); }
+    });
+    $('#ppRh').addEventListener('click', function (ev) {
+        var t = hit(ev), a;
+        if (t.id === 'ppRhBack') { goUp({ view: 'item', id: it.id, titleId: it.titleId }, backFromReihe); return; }
+        if (t.id === 'ppRhApply') { applyReihe(); return; }
+        if ((a = t.getAttribute('data-rhone')) !== null) { applyReiheOne(a); return; }
+        if ((a = t.getAttribute('data-part')) !== null) { rh = null; openItem(a); return; }
+        if ((a = t.getAttribute('data-zoom')) !== null) { zoom(a); }
+    });
+    $('#ppSet').addEventListener('change', function (ev) {
+        var t = ev.target;
+        if (t.classList.contains('pp-lchk')) {
+            var row = t.closest('.pp-tile');
+            st.libSel[row.getAttribute('data-lrow')] = t.checked;
+            row.classList.toggle('pp-sel', t.checked);
+            refreshSlSel();
+            return;
+        }
+        if (!t.classList.contains('pp-chk')) { return; }
+        var tile = t.closest('.pp-tile');
+        st.sel[tile.getAttribute('data-member')] = t.checked;
+        tile.classList.toggle('pp-sel', t.checked);
+        refreshSel();
+    });
+
+    page.addEventListener('pageshow', function () {
+        // Texte zuerst (Anzeigesprache kann sich seit dem letzten Besuch geändert haben), dann zeichnen
+        loadStrings().then(function () {
+            loadAccount();
+            loadSettings();
+            loadRemembered();
+            renderAccount();
+            pollJobs();
+            $('#ppQ').value = lib.q;
+            $('#ppSort').value = lib.sort;
+            themeVars();
+            var m = /[?&]item=([0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12})/i.exec(window.location.href);
+            var v = curView();
+            loadLib();
+            if (v) { restore(v); }
+            else if (m) {
+                // Direktlink: ersetzt den Eintrag, Zurück führt dorthin, wo man herkam
+                var id = m[1].replace(/-/g, '');
+                asRestore(function () { openItem(id); })();
+                writeState({ view: 'item', id: id, titleId: null, depth: 0, from: 'lib' }, false);
+            } else { closeZoom(); token++; it = null; st = null; rh = null; show('lib'); renderLib(); }
+        });
+    });
+})();
+</script>
+</div>
+</body>
+</html>
