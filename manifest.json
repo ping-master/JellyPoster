@@ -1,0 +1,21 @@
+[
+  {
+    "guid": "0fb34f9e-eb29-406f-8324-92274329468a",
+    "name": "JellyPoster",
+    "description": "Consistent poster sets from ThePosterDB for shows, seasons, movies and collections – with preview, completeness check and automatic season posters.",
+    "overview": "Apply ThePosterDB sets with a preview",
+    "owner": "ping-master",
+    "category": "Metadata",
+    "imageUrl": "https://raw.githubusercontent.com/ping-master/JellyPoster/main/assets/jellyfin-plugin-jellyposter.png",
+    "versions": [
+      {
+        "version": "1.4.3.0",
+        "changelog": "1.4.3.0: First public release.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/ping-master/JellyPoster/releases/download/v1.4.3.0/jellyposter_1.4.3.0.zip",
+        "checksum": "851432475d8fdc878c535b223884f9fe",
+        "timestamp": "2026-12-26T23:02:47Z"
+      }
+    ]
+  }
+]
