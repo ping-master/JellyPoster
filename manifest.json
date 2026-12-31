@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/ping-master/JellyPoster/main/assets/jellyfin-plugin-jellyposter.png",
     "versions": [
       {
+        "version": "1.4.4.0",
+        "changelog": "1.4.4.0: Season mapping can always be changed; seasons added after a mapping was saved are matched by number again instead of staying without posters. Posters that already match the applied set are credited to it.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/ping-master/JellyPoster/releases/download/v1.4.4.0/jellyposter_1.4.4.0.zip",
+        "checksum": "c385a114da9b6a6f10ba2ebdb432fd7f",
+        "timestamp": "2026-12-31T09:51:52Z"
+      },
+      {
         "version": "1.4.3.0",
         "changelog": "1.4.3.0: First public release.",
         "targetAbi": "12.4.0.0",
