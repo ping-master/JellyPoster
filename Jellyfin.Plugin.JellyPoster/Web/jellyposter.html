@@ -818,8 +818,15 @@
     // Staffel-Zählung – einzeilige Warnung, Zuordnung erst nach Antippen
     function renderSeasons() {
         var s = it.tp.seasons, box = $('#ppTpSeasons');
-        if (!s || !s.mismatch) { box.innerHTML = ''; return; }
-        var head = s.manual ? H('seasons.saved') : H('seasons.mismatch', { theirs: s.theirs.length, ours: s.ours.length });
+        if (!s || !s.ours || !s.ours.length || !s.theirs.length) { box.innerHTML = ''; return; }
+        // Die Zuordnung muss immer änderbar sein: auch bei gleicher Zählung (eine gespeicherte kann veraltet sein, die Nummern können
+        // trotzdem Verschiedenes meinen) – dann nur als unauffälliger Link
+        var quiet = !s.mismatch && !s.manual;
+        if (quiet && !it.mapOpen) {
+            box.innerHTML = '<div class="pp-links"><button type="button" class="pp-link" id="ppMapToggle">' + H('seasons.mapSeasons') + '</button></div>';
+            return;
+        }
+        var head = s.manual ? H('seasons.saved') : quiet ? H('seasons.mapSeasons') : H('seasons.mismatch', { theirs: s.theirs.length, ours: s.ours.length });
         var out = '<div class="pp-note' + (s.manual ? ' pp-ok' : '') + '">' + head +
             ' · <button type="button" class="pp-link" id="ppMapToggle">' + (it.mapOpen ? H('common.close') : s.manual ? H('common.change') : H('seasons.map')) + '</button>';
         if (it.mapOpen) {
@@ -832,7 +839,7 @@
                 var sel = s.map ? (s.map[o.number] != null ? s.map[o.number] : null) : (s.theirs.indexOf(o.number) >= 0 ? o.number : null);
                 return '<span>' + H('label.season', { n: o.number }) + ' <span class="pp-sub">· ' + H('seasons.episodes', { count: o.episodes }) + '</span></span><select data-season="' + o.number + '">' + opts(sel) + '</select>';
             }).join('');
-            out += '<div class="pp-sub" style="margin-top:.4em">' + H('seasons.hint') + '</div>' +
+            out += (quiet ? '' : '<div class="pp-sub" style="margin-top:.4em">' + H('seasons.hint') + '</div>') +
                 '<div class="pp-map"><span class="pp-sub pp-maphead">' + H('seasons.ours') + '</span><span class="pp-sub pp-maphead">' + H('seasons.theirs') + '</span>' + rows + '</div>' +
                 '<button type="button" class="pp-btn pp-small pp-primary" id="ppMapSave">' + H('common.save') + '</button> ' +
                 (s.manual ? '<button type="button" class="pp-btn pp-small" id="ppMapDel">' + H('seasons.delete') + '</button>' : '');

@@ -75,7 +75,7 @@ internal sealed class SeasonCheck
             Mismatch = mismatch,
             Manual = saved is not null,
             Usable = saved is not null || !mismatch,
-            Map = saved,
+            Map = saved is null ? null : Extend(saved, ours, theirs, mismatch),
         };
     }
 
@@ -85,4 +85,26 @@ internal sealed class SeasonCheck
     /// <param name="ours">Die Staffelnummer in Jellyfin.</param>
     /// <returns>Die Staffelnummer auf ThePosterDB oder <c>null</c> = keine.</returns>
     public int? ToTpdb(int ours) => Map is not null ? (Map.TryGetValue(ours, out var t) ? t : null) : Usable || ours == 0 ? ours : null;
+
+    // Eine gespeicherte Zuordnung kennt Staffeln nicht, die erst danach dazukamen (vorher blieben sie ohne Poster, und jedes Set galt
+    // als unvollständig). Zählen beide Seiten bisher gleich (1 = 1, 2 = 2 …), gilt das auch für die neuen; sonst bleibt es beim User.
+    private static Dictionary<int, int> Extend(SeasonMapEntry saved, List<int> ours, List<int> theirs, bool mismatch)
+    {
+        var map = saved.Map;
+        if (map.Any(kv => kv.Key != kv.Value))
+        {
+            return map;
+        }
+
+        foreach (var n in ours)
+        {
+            var later = saved.Known is null ? !mismatch : !saved.Known.Contains(n);
+            if (later && theirs.Contains(n))
+            {
+                map.TryAdd(n, n);
+            }
+        }
+
+        return map;
+    }
 }

@@ -594,13 +594,14 @@ public class TpdbController : ControllerBase
     public ActionResult SeasonMap([FromBody] SeasonMapRequest req)
     {
         ArgumentNullException.ThrowIfNull(req);
-        if (_libraryManager.GetItemById(req.ItemId) is not Series || !TpdbClient.IsId(req.TitleId))
+        if (_libraryManager.GetItemById(req.ItemId) is not Series || !TpdbClient.IsId(req.TitleId) || Group(req.ItemId) is not PosterGroup g)
         {
             return BadRequest();
         }
 
+        var known = g.Members.Select(m => m.Item).OfType<Season>().Where(x => x.IndexNumber is > 0).Select(x => x.IndexNumber!.Value).ToList();
         var map = req.Map?.Where(kv => kv.Key >= 0 && kv.Value >= 0).ToDictionary(kv => kv.Key, kv => kv.Value);
-        _maps.Set(req.ItemId, req.TitleId, map is { Count: > 0 } ? map : null);
+        _maps.Set(req.ItemId, req.TitleId, map is { Count: > 0 } ? map : null, known);
         return NoContent();
     }
 

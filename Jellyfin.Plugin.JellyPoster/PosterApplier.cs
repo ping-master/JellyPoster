@@ -119,11 +119,36 @@ public sealed class PosterApplier
             }
         }
 
+        if (ok > 0 && titleId is not null)
+        {
+            await AdoptSameAsync(g, map, wanted, uploader, $"{set.Title} – {uploader}", "tpdb:" + setId, ct).ConfigureAwait(false);
+        }
+
         _logger.SetApplied(ok, set.Title, uploader, g.Item.Name, errors.Count);
 
         // Hat das Set noch andere Titel (z. B. weitere Filme einer Reihe), lohnt sich das Merken für neue Titel daraus.
         var mapped = map.Values.Select(c => c.PosterId).ToHashSet(StringComparer.Ordinal);
         var others = set.Posters.Any(c => !mapped.Contains(c.PosterId) && SetMapper.IsTitleCard(c));
         return new ApplyOutcome(ok, errors, throttled, others);
+    }
+
+    // Poster, die schon genau dieses Bild zeigen, werden nicht noch einmal geladen. Ohne gemerkte Herkunft (z. B. poster.jpg im
+    // Medienordner) stünden sie weiter als „Standard“ da, obwohl sie zum Set gehören: Herkunft nachtragen, Bild unverändert.
+    private async Task AdoptSameAsync(PosterGroup g, Dictionary<Guid, TpdbCard> map, HashSet<string> applied, string? uploader, string packName, string packId, CancellationToken ct)
+    {
+        foreach (var (memberId, card) in map.Where(kv => !applied.Contains(kv.Value.PosterId) && kv.Value.Preview is not null))
+        {
+            var item = g.Members.First(m => m.Item.Id.Equals(memberId)).Item;
+            if (_svc.CurrentRecord(item) is not null)
+            {
+                continue;
+            }
+
+            var preview = await _tpdb.PreviewAsync(card.Preview!, ct).ConfigureAwait(false);
+            if (preview is not null && PosterService.LooksSame(item, "tpdb:" + card.PosterId, () => preview))
+            {
+                _svc.Remember(item, uploader, packName, packId, card.Title);
+            }
+        }
     }
 }

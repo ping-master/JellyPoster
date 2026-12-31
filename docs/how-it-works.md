@@ -83,6 +83,10 @@ page. The numbering counts as different if
 In that case season posters are only assigned through a mapping that you save once
 (`staffel-zuordnung.json`). The show's main poster is not affected.
 
+The mapping can be opened and changed on every show with seasons, also when both sides use the same
+numbers. Seasons that you add after saving a one-to-one mapping (1 = 1, 2 = 2 …) are matched by their
+number automatically. Seasons that you set to "no poster" stay without one.
+
 ## Pacing and rate limits
 
 - **At most one request per second** to theposterdb.com, pages and downloads alike, counted

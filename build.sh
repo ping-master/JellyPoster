@@ -20,8 +20,8 @@
 # server version. Run it again after a Jellyfin update.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION=1.4.3.0
-CHANGELOG="1.4.3.0: First public release."
+VERSION=1.4.4.0
+CHANGELOG="1.4.4.0: Season mapping can always be changed; seasons added after a mapping was saved are matched by number again instead of staying without posters. Posters that already match the applied set are credited to it."
 JELLYFIN_CONTAINER="${JELLYFIN_CONTAINER:-jellyfin}"
 JELLYFIN_URL="${JELLYFIN_URL:-http://127.0.0.1:8096}"
 OWNER="${OWNER:-ping-master}"

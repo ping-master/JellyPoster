@@ -159,6 +159,7 @@
   "seasons.mismatch": "ThePosterDB counts the seasons differently ({{theirs}} there, {{ours}} here)",
   "common.close": "Close",
   "seasons.map": "Map",
+  "seasons.mapSeasons": "Map seasons",
   "seasons.episodes_one": "{{count}} episode",
   "seasons.episodes_other": "{{count}} episodes",
   "seasons.hint": "Season posters are only available after mapping. “Individual posters” shows which images on ThePosterDB belong to which season.",

@@ -17,12 +17,14 @@ public sealed class SeasonMaps
     /// </summary>
     /// <param name="seriesId">Die Serien-ID.</param>
     /// <param name="titleId">Die ThePosterDB-Titel-ID.</param>
-    /// <returns>Jellyfin-Staffel → ThePosterDB-Staffel oder <c>null</c>.</returns>
-    internal Dictionary<int, int>? Get(Guid seriesId, string titleId)
+    /// <returns>Die Zuordnung (Kopie) oder <c>null</c>.</returns>
+    internal SeasonMapEntry? Get(Guid seriesId, string titleId)
     {
         lock (_lock)
         {
-            return Load().TryGetValue(seriesId, out var e) && e.TitleId == titleId ? new Dictionary<int, int>(e.Map) : null;
+            return Load().TryGetValue(seriesId, out var e) && e.TitleId == titleId
+                ? new SeasonMapEntry { TitleId = e.TitleId, Map = new Dictionary<int, int>(e.Map), Known = e.Known?.ToList() }
+                : null;
         }
     }
 
@@ -32,7 +34,8 @@ public sealed class SeasonMaps
     /// <param name="seriesId">Die Serien-ID.</param>
     /// <param name="titleId">Die ThePosterDB-Titel-ID.</param>
     /// <param name="map">Die Zuordnung; <c>null</c> = löschen.</param>
-    internal void Set(Guid seriesId, string titleId, Dictionary<int, int>? map)
+    /// <param name="known">Die Staffeln, die die Serie jetzt hat.</param>
+    internal void Set(Guid seriesId, string titleId, Dictionary<int, int>? map, List<int>? known = null)
     {
         lock (_lock)
         {
@@ -43,7 +46,7 @@ public sealed class SeasonMaps
             }
             else
             {
-                d[seriesId] = new SeasonMapEntry { TitleId = titleId, Map = map };
+                d[seriesId] = new SeasonMapEntry { TitleId = titleId, Map = map, Known = known };
             }
 
             Directory.CreateDirectory(AppliedState.DataDir);

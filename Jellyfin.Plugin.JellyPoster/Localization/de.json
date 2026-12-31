@@ -159,6 +159,7 @@
   "seasons.mismatch": "ThePosterDB zählt die Staffeln anders (dort {{theirs}}, bei dir {{ours}})",
   "common.close": "Schließen",
   "seasons.map": "Zuordnen",
+  "seasons.mapSeasons": "Staffeln zuordnen",
   "seasons.episodes_one": "{{count}} Folge",
   "seasons.episodes_other": "{{count}} Folgen",
   "seasons.hint": "Staffelposter gibt es erst nach der Zuordnung. Welche Bilder auf ThePosterDB zu welcher Staffel gehören, zeigt „Einzelne Poster“.",
