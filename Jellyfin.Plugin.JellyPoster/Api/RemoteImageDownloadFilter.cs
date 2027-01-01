@@ -53,7 +53,7 @@ public sealed class RemoteImageDownloadFilter : IAsyncActionFilter
 
         if (!ImageLink.TryParse(url, out var link, out var sig) || !_links.Verify(link!, sig))
         {
-            _logger.ImageLinkRejected();
+            _logger.ImageLinkRejected(LogLevel.Warning);
             context.Result = new StatusCodeResult(403);
             return;
         }

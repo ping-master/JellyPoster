@@ -1,4 +1,4 @@
-using System.Text.Json;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.JellyPoster;
 
@@ -8,7 +8,17 @@ namespace Jellyfin.Plugin.JellyPoster;
 public sealed class SeasonMaps
 {
     private readonly object _lock = new();
+    private readonly ILogger<SeasonMaps> _logger;
     private Dictionary<Guid, SeasonMapEntry>? _data;
+
+    /// <summary>
+    /// Initialisiert eine neue Instanz der <see cref="SeasonMaps"/> Klasse.
+    /// </summary>
+    /// <param name="logger">Der Logger.</param>
+    public SeasonMaps(ILogger<SeasonMaps> logger)
+    {
+        _logger = logger;
+    }
 
     private static string FilePath => Path.Combine(AppliedState.DataDir, "staffel-zuordnung.json");
 
@@ -49,29 +59,9 @@ public sealed class SeasonMaps
                 d[seriesId] = new SeasonMapEntry { TitleId = titleId, Map = map, Known = known };
             }
 
-            Directory.CreateDirectory(AppliedState.DataDir);
-            var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(d));
-            File.Move(tmp, FilePath, true);
+            StateFile.Save(FilePath, d);
         }
     }
 
-    private Dictionary<Guid, SeasonMapEntry> Load()
-    {
-        if (_data is not null)
-        {
-            return _data;
-        }
-
-        try
-        {
-            _data = File.Exists(FilePath) ? JsonSerializer.Deserialize<Dictionary<Guid, SeasonMapEntry>>(File.ReadAllText(FilePath)) ?? [] : [];
-        }
-        catch (JsonException)
-        {
-            _data = [];
-        }
-
-        return _data;
-    }
+    private Dictionary<Guid, SeasonMapEntry> Load() => _data ??= StateFile.Load<Dictionary<Guid, SeasonMapEntry>>(FilePath, _logger) ?? [];
 }

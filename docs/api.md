@@ -57,9 +57,13 @@ reached the server, the posters are applied even if the page is closed.
 Two routes can be reached without signing in to Jellyfin. Both only hand out images.
 
 **`GET /JellyPoster/Tpdb/Img?u=`** returns a preview image. The plugin page shows previews in
-`<img>` tags, and the browser does not send the Jellyfin login with those. The route only loads
-addresses that start with `https://images.theposterdb.com/`, ThePosterDB's public image server,
-and it keeps the images in the plugin's cache.
+`<img>` tags, and the browser does not send the Jellyfin login with those. The route only accepts
+preview addresses on `https://images.theposterdb.com/`, ThePosterDB's public image server, in the
+form ThePosterDB uses for them (no other host, port, query or fragment). It answers from the
+plugin's cache. It only fetches a missing preview from ThePosterDB if the plugin has handed out
+that address itself, on a page it read from ThePosterDB or in a cached set. Other addresses are
+answered with 404, so the route cannot be used to fill the cache or to make the server download
+images for someone else.
 
 **`GET /JellyPoster/Bild/Original?…&sig=&v=`** is the image address of the source "ThePosterDB"
 in Jellyfin's "Edit images" dialog. The dialog loads this address in the browser to show the
@@ -67,13 +71,16 @@ image, and the browser sends no login with it. The link is therefore signed:
 
 - The plugin creates the link and signs it with HMAC-SHA256, using a random key that is created
   once per server (`bildlink-schluessel.bin`).
-- A link is valid for six hours and for exactly one poster of one title.
+- A link is valid for one hour and for exactly one poster of one title. The preview address `v`
+  is part of the signature.
 - A link with a wrong signature, or an expired one, is answered with 403.
 - The address is relative to the server (including its base path), so it works with whatever
   address the browser uses to reach Jellyfin.
 - When the browser loads it as an image (`Sec-Fetch-Dest: image`, or an `Accept` header that
   starts with `image/`), the route returns only the preview from `v`, from the plugin's cache.
-  Otherwise, for example when you open the image in a new tab, it returns the full poster.
+  Otherwise, for example when you open the image in a new tab, it returns the full poster. The
+  full poster is kept in memory for ten minutes, so opening the same link again does not download
+  it again, and opening it does not count as choosing it.
 
 When you select an image in the dialog, Jellyfin's own download request
 (`POST /Items/{itemId}/RemoteImages/Download`) is handled by the plugin inside the server: it
@@ -83,6 +90,11 @@ which often fails behind Docker or a reverse proxy. Other image sources are not 
 
 Without the signature anyone who can reach the server could download posters through the
 server's ThePosterDB sign-in.
+
+Jellyfin asks image sources for every signed-in user, but only administrators may save an image.
+The source "ThePosterDB" therefore answers only requests of administrators (and API keys). Other
+users get an empty list, so they can neither make the server search ThePosterDB nor receive
+signed links. Automatic metadata refreshes, which run without a request, are not affected.
 
 ## Direct link to a title
 

@@ -1,6 +1,11 @@
 # Builds the plugin, publishes it as a GitHub release and updates manifest.json, the plugin repository
 # that Jellyfin reads. Runs when a version tag such as v1.4.2.2 is pushed. The tag must point at the
 # newest commit of main, and its name must match VERSION in build.sh.
+#
+# Two jobs: "build" compiles and tests without write access and without credentials in the checkout
+# (the build runs third-party code: the SDK image and the analyzer packages). "publish" starts from a
+# fresh checkout, takes only the finished files from "build" and is the only job that can push.
+# Actions are pinned to full commit SHAs; the tag they stand for is noted behind each one.
 name: Release
 
 on:
@@ -8,7 +13,7 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   # Jellyfin version the plugin is built against
@@ -16,12 +21,15 @@ env:
   TARGET_ABI: 12.4.0.0
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
           ref: main
+          persist-credentials: false
 
       - name: Tag must point at main
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -39,6 +47,33 @@ jobs:
 
       - name: Version must match the tag
         run: test "v$(python3 -c 'import json; print(json.load(open("out/meta.json"))["version"])')" = "$GITHUB_REF_NAME"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: build
+          path: |
+            out/Jellyfin.Plugin.JellyPoster.dll
+            out/meta.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: main
+
+      - name: Tag must still point at main
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: build
+          path: out
 
       - name: Package and update the manifest
         run: |

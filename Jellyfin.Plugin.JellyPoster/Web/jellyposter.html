@@ -347,12 +347,16 @@
             setTimeout(function () { el.remove(); if (lastToast === el) { lastToast = null; } }, 400);
         }, Math.min(9000, 3000 + msg.length * 45));
     }
+    // Jellyfins Dialoge setzen den Text als (bereinigtes) HTML ein – Set-Titel u. Ä. von ThePosterDB dürfen dort keine Tags bilden.
+    // Nur „<“ maskieren: Ohne „<“ entsteht kein Element, und auf TV-Geräten, wo Jellyfin den nativen Dialog mit Rohtext zeigt,
+    // bleibt „&“ lesbar.
+    function dlgText(s) { return String(s == null ? '' : s).replace(/</g, '&lt;'); }
     function alertMsg(msg) {
-        if (window.Dashboard && Dashboard.alert) { Dashboard.alert({ message: msg }); } else { alert(msg); }
+        if (window.Dashboard && Dashboard.alert) { Dashboard.alert({ message: dlgText(msg) }); } else { alert(msg); }
     }
     function ask(msg, title, yes) {
         if (window.Dashboard && typeof Dashboard.confirm === 'function') {
-            Dashboard.confirm(msg, title, function (ok) { if (ok) { yes(); } });
+            Dashboard.confirm(dlgText(msg), title, function (ok) { if (ok) { yes(); } });
         } else if (window.confirm(msg)) { yes(); }
     }
     function loading(on) {

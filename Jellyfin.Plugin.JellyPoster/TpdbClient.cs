@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
@@ -24,7 +26,28 @@ public sealed class TpdbClient : IDisposable
     /// </summary>
     internal const string DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 
+    // Vorschaubilder, die länger nicht gebraucht wurden, werden gelöscht; darüber hinaus höchstens so viel Platz (älteste zuerst).
+    private const int PreviewKeepDays = 60;
+    private const long PreviewCacheBytes = 1024L * 1024 * 1024;
+
+    // So viele Vorschau-Adressen merkt sich das Plugin (siehe KnownPreviews), die ältesten fallen zuerst heraus.
+    private const int MaxKnownPreviews = 20000;
+
     private static readonly Regex Digits = new(@"^\d{1,10}$", RegexOptions.Compiled);
+
+    // Pfad eines Vorschaubilds auf dem CDN, z. B. /prod/public/images/posters/optimized/shows/123/season_2/<Hash>.jpg
+    // (auch movies, collections, companies … und season_c).
+    private static readonly Regex PreviewPath = new(
+        @"^/prod/public/images/posters/optimized/[a-z_]{1,32}/[0-9]{1,10}/(?:season_[a-z0-9]{1,8}/)?[A-Za-z0-9]{8,128}\.jpg\z",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    // Vorschau-Adressen, die das Plugin selbst von ThePosterDB gelesen hat (Karten einer Seite oder eines gespeicherten Sets):
+    // Schlüssel aus dem Hash der Adresse, Wert = zuletzt gesehen. Nur diese lädt die Bild-Route ohne Anmeldung von außen nach.
+    private static readonly ConcurrentDictionary<long, long> KnownPreviews = new();
+    private static readonly object KnownTrimLock = new();
+    private static string? _checkedUserAgent;
+    private static string? _rejectedUserAgent;
+
     private readonly ILogger<TpdbClient> _logger;
     private readonly TpdbSession _session;
     private readonly HttpClient _cdn;
@@ -39,14 +62,15 @@ public sealed class TpdbClient : IDisposable
         ArgumentNullException.ThrowIfNull(loggers);
         _logger = loggers.CreateLogger<TpdbClient>();
         _session = new TpdbSession(loggers.CreateLogger<TpdbSession>(), SessionFile);
-        _cdn = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(60) };
-    }
 
-    /// <summary>
-    /// Holt die Browser-Kennung, in den Einstellungen änderbar.
-    /// </summary>
-    internal static string UserAgent =>
-        string.IsNullOrWhiteSpace(JellyPosterPlugin.Instance?.Configuration.UserAgent) ? DefaultUserAgent : JellyPosterPlugin.Instance!.Configuration.UserAgent.Trim();
+        // Keine Umleitungen (die Adressen sind geprüft, eine Umleitung könnte anderswohin führen) und höchstens 10 MB je Vorschau
+        // (sie sind rund 50 KB groß; die Antwort wird ganz gepuffert, die Grenze greift also).
+        _cdn = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All, AllowAutoRedirect = false })
+        {
+            Timeout = TimeSpan.FromSeconds(60),
+            MaxResponseContentBufferSize = 10 * 1024 * 1024,
+        };
+    }
 
     /// <summary>
     /// Holt die eine ThePosterDB-Sitzung des Servers (eine Anmeldung pro Server, keine getrennten Logins).
@@ -54,9 +78,11 @@ public sealed class TpdbClient : IDisposable
     /// </summary>
     internal TpdbSession Session => _session;
 
+    // Aufbau der Sets (welche Poster drin sind) – ändert sich selten, daher 7 Tage auf Platte.
+    private static TimeSpan SetCacheTime => TimeSpan.FromDays(7);
+
     private static string CacheDir => Path.Combine(AppliedState.DataDir, "tpdb-cache");
 
-    // Aufbau der Sets (welche Poster drin sind) – ändert sich selten, daher 7 Tage auf Platte.
     private static string SetDir => Path.Combine(AppliedState.DataDir, "tpdb-sets");
 
     // Die Sitzungs-Cookies der einen Server-Anmeldung (Passwort wird nie gespeichert).
@@ -78,6 +104,187 @@ public sealed class TpdbClient : IDisposable
     internal static bool IsId([NotNullWhen(true)] string? s) => s is not null && Digits.IsMatch(s);
 
     /// <summary>
+    /// Holt die Browser-Kennung aus den Einstellungen – oder die Vorgabe, wenn keine eingetragen oder die eingetragene kein gültiger
+    /// User-Agent ist (sonst scheiterte jede Anfrage an ThePosterDB); eine ungültige wird einmal gemeldet.
+    /// </summary>
+    /// <param name="logger">Der Logger.</param>
+    /// <returns>Die Kennung.</returns>
+    internal static string UserAgentFor(ILogger logger)
+    {
+        var ua = JellyPosterPlugin.Instance?.Configuration.UserAgent?.Trim();
+        if (string.IsNullOrEmpty(ua))
+        {
+            return DefaultUserAgent;
+        }
+
+        if (string.Equals(ua, _checkedUserAgent, StringComparison.Ordinal))
+        {
+            return ua;
+        }
+
+        using var probe = new HttpRequestMessage();
+        if (probe.Headers.UserAgent.TryParseAdd(ua))
+        {
+            _checkedUserAgent = ua;
+            return ua;
+        }
+
+        if (!string.Equals(ua, _rejectedUserAgent, StringComparison.Ordinal))
+        {
+            _rejectedUserAgent = ua;
+            logger.UserAgentInvalid(ua);
+        }
+
+        return DefaultUserAgent;
+    }
+
+    /// <summary>
+    /// Prüft die Adresse eines Vorschaubilds streng (https, genau images.theposterdb.com, ohne Port, Anmeldedaten, Abfrage und Anker, Pfad
+    /// nach dem Schema des CDN) und liefert sie in einheitlicher Schreibweise – eine Datei je Bild, gleich wie die Adresse geschrieben ist.
+    /// </summary>
+    /// <param name="url">Die Adresse.</param>
+    /// <returns>Die einheitliche Adresse oder <c>null</c>, wenn sie nicht passt.</returns>
+    internal static string? CanonicalPreview(string? url)
+    {
+        if (url is null || url.Length > 512 || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)
+            || !string.Equals(uri.Host, "images.theposterdb.com", StringComparison.Ordinal)
+            || !uri.IsDefaultPort || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0
+            || !PreviewPath.IsMatch(uri.AbsolutePath))
+        {
+            return null;
+        }
+
+        return CdnPrefix + uri.AbsolutePath[1..];
+    }
+
+    /// <summary>
+    /// Merkt sich die Vorschau-Adressen von Karten, die das Plugin eben von ThePosterDB gelesen hat.
+    /// </summary>
+    /// <param name="cards">Die Karten.</param>
+    internal static void RememberPreviews(IEnumerable<TpdbCard> cards)
+    {
+        var now = Environment.TickCount64;
+        foreach (var c in cards)
+        {
+            if (CanonicalPreview(c.Preview) is { } canon)
+            {
+                KnownPreviews[KeyOf(Hash(canon))] = now;
+            }
+        }
+
+        if (KnownPreviews.Count <= MaxKnownPreviews)
+        {
+            return;
+        }
+
+        lock (KnownTrimLock)
+        {
+            var excess = KnownPreviews.Count - (MaxKnownPreviews * 3 / 4);
+            if (excess > 0)
+            {
+                foreach (var key in KnownPreviews.OrderBy(kv => kv.Value).Take(excess).Select(kv => kv.Key).ToList())
+                {
+                    KnownPreviews.TryRemove(key, out _);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Räumt die Caches auf der Platte auf: Vorschaubilder, die lange nicht gebraucht wurden (danach die ältesten, bis die Obergrenze
+    /// eingehalten ist), abgelaufene Sets, liegengebliebene Temp-Dateien und den nicht mehr genutzten Ordner „thumbs“.
+    /// Fehlt später ein Vorschaubild, wird es beim nächsten Gebrauch neu geladen.
+    /// </summary>
+    /// <param name="ct">Das Abbruch-Token.</param>
+    /// <returns>Gelöschte Dateien, freigegebene Bytes und die Größe des Vorschau-Caches danach.</returns>
+    internal static (int Files, long Bytes, long Left) CleanCaches(CancellationToken ct)
+    {
+        int files = 0;
+        long bytes = 0;
+        var now = DateTime.UtcNow;
+
+        void Remove(FileInfo f)
+        {
+            try
+            {
+                var len = f.Length;
+                f.Delete();
+                files++;
+                bytes += len;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // belegt oder schon weg – beim nächsten Mal
+            }
+        }
+
+        foreach (var dir in new[] { AppliedState.DataDir, CacheDir, SetDir })
+        {
+            if (Directory.Exists(dir))
+            {
+                foreach (var f in new DirectoryInfo(dir).EnumerateFiles("*.tmp").Where(f => f.LastWriteTimeUtc < now.AddHours(-1)))
+                {
+                    Remove(f);
+                }
+            }
+        }
+
+        if (Directory.Exists(SetDir))
+        {
+            foreach (var f in new DirectoryInfo(SetDir).EnumerateFiles("*.json").Where(f => f.LastWriteTimeUtc < now - SetCacheTime))
+            {
+                ct.ThrowIfCancellationRequested();
+                Remove(f);
+            }
+        }
+
+        long left = 0;
+        if (Directory.Exists(CacheDir))
+        {
+            var previews = new DirectoryInfo(CacheDir).EnumerateFiles("*.jpg").OrderBy(f => f.LastWriteTimeUtc).ToList();
+            left = previews.Sum(f => f.Length);
+            foreach (var f in previews)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (f.LastWriteTimeUtc >= now.AddDays(-PreviewKeepDays) && left <= PreviewCacheBytes)
+                {
+                    break;   // nach Alter sortiert: der Rest ist jünger und passt
+                }
+
+                var len = f.Length;
+                var before = files;
+                Remove(f);
+                if (files > before)
+                {
+                    left -= len;
+                }
+            }
+        }
+
+        // Ordner älterer Versionen, wird nicht mehr benutzt.
+        var thumbs = Path.Combine(AppliedState.DataDir, "thumbs");
+        if (Directory.Exists(thumbs))
+        {
+            foreach (var f in new DirectoryInfo(thumbs).EnumerateFiles("*", SearchOption.AllDirectories))
+            {
+                Remove(f);
+            }
+
+            try
+            {
+                Directory.Delete(thumbs, true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // beim nächsten Mal
+            }
+        }
+
+        return (files, bytes, left);
+    }
+
+    /// <summary>
     /// Liest den Aufbau eines Sets aus dem Platten-Cache (höchstens 7 Tage alt).
     /// </summary>
     /// <param name="setId">Die Set-ID.</param>
@@ -90,14 +297,20 @@ public sealed class TpdbClient : IDisposable
         }
 
         var path = Path.Combine(SetDir, setId + ".json");
-        if (!File.Exists(path) || File.GetLastWriteTimeUtc(path) < DateTime.UtcNow.AddDays(-7))
+        if (!File.Exists(path) || File.GetLastWriteTimeUtc(path) < DateTime.UtcNow - SetCacheTime)
         {
             return null;
         }
 
         try
         {
-            return JsonSerializer.Deserialize<TpdbSet>(File.ReadAllText(path));
+            var set = JsonSerializer.Deserialize<TpdbSet>(File.ReadAllText(path));
+            if (set is not null)
+            {
+                RememberPreviews(set.Posters);
+            }
+
+            return set;
         }
         catch (Exception ex) when (ex is JsonException or IOException)
         {
@@ -165,32 +378,87 @@ public sealed class TpdbClient : IDisposable
     }
 
     /// <summary>
-    /// Holt ein öffentliches Vorschaubild (500×750) von images.theposterdb.com und speichert es dauerhaft zwischen.
+    /// Holt ein öffentliches Vorschaubild (500×750) von images.theposterdb.com und speichert es zwischen.
     /// </summary>
-    /// <param name="url">Die Adresse des Vorschaubilds (muss mit <see cref="CdnPrefix"/> beginnen).</param>
+    /// <param name="url">Die Adresse des Vorschaubilds (siehe <see cref="CanonicalPreview"/>).</param>
     /// <param name="ct">Das Abbruch-Token.</param>
     /// <returns>Die Bilddaten oder <c>null</c>.</returns>
+    internal Task<byte[]?> PreviewAsync(string url, CancellationToken ct) => PreviewCoreAsync(url, false, ct);
+
+    /// <summary>
+    /// Holt ein Vorschaubild für die Bild-Route ohne Anmeldung: aus dem Cache, von ThePosterDB aber nur, wenn das Plugin die Adresse
+    /// selbst ausgegeben hat – sonst ließe sich der Cache von außen mit beliebigen Bildern füllen.
+    /// </summary>
+    /// <param name="url">Die Adresse des Vorschaubilds.</param>
+    /// <param name="ct">Das Abbruch-Token.</param>
+    /// <returns>Die Bilddaten oder <c>null</c>.</returns>
+    internal Task<byte[]?> PublicPreviewAsync(string url, CancellationToken ct) => PreviewCoreAsync(url, true, ct);
+
     [SuppressMessage("Security", "CA5350:Schwachen Kryptografiealgorithmus nicht verwenden", Justification = "SHA1 dient nur als Dateiname im Vorschau-Cache, nicht der Sicherheit; ein Wechsel würde den vorhandenen Cache verwaisen lassen.")]
+    private static byte[] Hash(string canon) => SHA1.HashData(Encoding.UTF8.GetBytes(canon));
+
+    private static long KeyOf(byte[] hash) => BinaryPrimitives.ReadInt64LittleEndian(hash);
+
+    // Ein Treffer im Cache; zuletzt benutzt = Änderungszeit (die Zugriffszeit ist oft abgeschaltet), höchstens einmal am Tag nachgetragen.
+    // Eine eben gelöschte oder unlesbare Datei gilt als Fehltreffer (Wettlauf mit dem Aufräumen).
     [SuppressMessage("Security", "CA3003:Code auf Sicherheitsrisiken durch Dateipfadeinschleusung überprüfen", Justification = "Der Dateiname ist ein Hex-Hash der Adresse, der Ordner fest – Pfadteile aus der Anfrage gelangen nicht in den Pfad.")]
-    internal async Task<byte[]?> PreviewAsync(string url, CancellationToken ct)
+    private static async Task<byte[]?> ReadCachedAsync(string path, CancellationToken ct)
     {
-        if (!url.StartsWith(CdnPrefix, StringComparison.Ordinal) || url.Contains("..", StringComparison.Ordinal))
+        if (!File.Exists(path))
         {
             return null;
         }
 
-        var name = Convert.ToHexStringLower(SHA1.HashData(Encoding.UTF8.GetBytes(url)));
-        var path = Path.Combine(CacheDir, name + ".jpg");
-        if (File.Exists(path))
+        try
         {
-            return await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+            var data = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+            var now = DateTime.UtcNow;
+            if (File.GetLastWriteTimeUtc(path) < now.AddDays(-1))
+            {
+                File.SetLastWriteTimeUtc(path, now);
+            }
+
+            return data;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    [SuppressMessage("Security", "CA3003:Code auf Sicherheitsrisiken durch Dateipfadeinschleusung überprüfen", Justification = "Der Dateiname ist ein Hex-Hash der Adresse, der Ordner fest – Pfadteile aus der Anfrage gelangen nicht in den Pfad.")]
+    private async Task<byte[]?> PreviewCoreAsync(string url, bool onlyKnown, CancellationToken ct)
+    {
+        // Einheitliche Schreibweise: für alle Adressen von ThePosterDB ist sie gleich der Adresse selbst, der vorhandene Cache bleibt gültig.
+        var canon = CanonicalPreview(url);
+        if (canon is null)
+        {
+            return null;
+        }
+
+        var hash = Hash(canon);
+        var path = Path.Combine(CacheDir, Convert.ToHexStringLower(hash) + ".jpg");
+        if (await ReadCachedAsync(path, ct).ConfigureAwait(false) is { } cached)
+        {
+            return cached;
+        }
+
+        if (onlyKnown && !KnownPreviews.ContainsKey(KeyOf(hash)))
+        {
+            return null;
         }
 
         await _cdnGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            req.Headers.UserAgent.ParseAdd(UserAgent);
+            // Während des Wartens kann eine gleichzeitige Anfrage es schon geholt haben.
+            if (await ReadCachedAsync(path, ct).ConfigureAwait(false) is { } fresh)
+            {
+                return fresh;
+            }
+
+            using var req = new HttpRequestMessage(HttpMethod.Get, canon);
+            req.Headers.UserAgent.ParseAdd(UserAgentFor(_logger));
             req.Headers.Accept.ParseAdd("image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8");
             req.Headers.AcceptLanguage.ParseAdd("en-US,en;q=0.9");
             req.Headers.Referrer = new Uri(TpdbSession.Base + "/");
@@ -214,7 +482,7 @@ public sealed class TpdbClient : IDisposable
         }
         catch (HttpRequestException ex)
         {
-            _logger.PreviewFailed(ex, url);
+            _logger.PreviewFailed(ex, canon);
             return null;
         }
         finally

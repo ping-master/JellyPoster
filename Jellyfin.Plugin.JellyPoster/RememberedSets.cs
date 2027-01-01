@@ -1,4 +1,4 @@
-using System.Text.Json;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.JellyPoster;
 
@@ -8,7 +8,17 @@ namespace Jellyfin.Plugin.JellyPoster;
 public sealed class RememberedSets
 {
     private readonly object _lock = new();
+    private readonly ILogger<RememberedSets> _logger;
     private Dictionary<string, RememberedSet>? _data;
+
+    /// <summary>
+    /// Initialisiert eine neue Instanz der <see cref="RememberedSets"/> Klasse.
+    /// </summary>
+    /// <param name="logger">Der Logger.</param>
+    public RememberedSets(ILogger<RememberedSets> logger)
+    {
+        _logger = logger;
+    }
 
     private static string FilePath => Path.Combine(AppliedState.DataDir, "gemerkte-sets.json");
 
@@ -66,31 +76,10 @@ public sealed class RememberedSets
                 d[setId] = entry;
             }
 
-            Directory.CreateDirectory(AppliedState.DataDir);
-            var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(d));
-            File.Move(tmp, FilePath, true);
+            StateFile.Save(FilePath, d);
         }
     }
 
-    private Dictionary<string, RememberedSet> Load()
-    {
-        if (_data is not null)
-        {
-            return _data;
-        }
-
-        try
-        {
-            _data = File.Exists(FilePath)
-                ? new Dictionary<string, RememberedSet>(JsonSerializer.Deserialize<Dictionary<string, RememberedSet>>(File.ReadAllText(FilePath)) ?? [], StringComparer.Ordinal)
-                : new Dictionary<string, RememberedSet>(StringComparer.Ordinal);
-        }
-        catch (JsonException)
-        {
-            _data = new Dictionary<string, RememberedSet>(StringComparer.Ordinal);
-        }
-
-        return _data;
-    }
+    private Dictionary<string, RememberedSet> Load() =>
+        _data ??= new Dictionary<string, RememberedSet>(StateFile.Load<Dictionary<string, RememberedSet>>(FilePath, _logger) ?? [], StringComparer.Ordinal);
 }

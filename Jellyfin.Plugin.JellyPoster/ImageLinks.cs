@@ -10,16 +10,25 @@ namespace Jellyfin.Plugin.JellyPoster;
 /// Signierte interne Links auf ThePosterDB-Originale für den Bildanbieter. Jellyfin lädt ein im Dialog „Bilder bearbeiten“
 /// gewähltes Bild selbst per HTTP (ohne die Anmeldung des Plugins); der Link zeigt deshalb auf einen Endpunkt des Plugins,
 /// der das Original über die Server-Sitzung holt. Die Signatur (HMAC-SHA256 mit einem zufälligen Schlüssel des Servers)
-/// verhindert, dass jemand über den anonymen Endpunkt beliebige Poster mit der Anmeldung lädt.
+/// verhindert, dass jemand über den anonymen Endpunkt beliebige Poster mit der Anmeldung lädt. Links gibt es nur für Admins
+/// (siehe <see cref="TpdbImageProvider"/>); sie gelten eine Stunde.
 /// </summary>
 public sealed class ImageLinks
 {
-    private static readonly TimeSpan Lifetime = TimeSpan.FromHours(6);
+    private const int MaxViews = 4;
+    private const long MaxViewBytes = 64L * 1024 * 1024;
+    private static readonly TimeSpan Lifetime = TimeSpan.FromHours(1);
     private static readonly TimeSpan PendingWindow = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan ViewTime = TimeSpan.FromMinutes(10);
     private readonly IServerApplicationHost _host;
     private readonly TpdbClient _tpdb;
     private readonly Lazy<byte[]> _key = new(LoadKey);
     private readonly ConcurrentDictionary<Guid, PendingImage> _pending = new();
+
+    // Originale für „In neuem Tab öffnen“ (ohne Anmeldung): einige Minuten im Speicher, laufende Abrufe werden geteilt.
+    private readonly object _viewLock = new();
+    private readonly Dictionary<string, (DateTime At, byte[] Data)> _views = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Task<byte[]>> _viewsLoading = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Initialisiert eine neue Instanz der <see cref="ImageLinks"/> Klasse.
@@ -51,7 +60,7 @@ public sealed class ImageLinks
     /// </remarks>
     internal string Url(Guid itemId, string titleId, string? season, int page, string posterId, string preview)
     {
-        var link = new ImageLink(itemId, titleId, season, page, posterId, DateTimeOffset.UtcNow.Add(Lifetime).ToUnixTimeSeconds());
+        var link = new ImageLink(itemId, titleId, season, page, posterId, DateTimeOffset.UtcNow.Add(Lifetime).ToUnixTimeSeconds(), preview);
         var basePath = new Uri(_host.GetApiUrlForLocalAccess(null, false)).AbsolutePath.TrimEnd('/');
         return $"{basePath}/JellyPoster/Bild/Original?{link.Query}&sig={Sign(link)}&v={Uri.EscapeDataString(preview)}";
     }
@@ -93,6 +102,35 @@ public sealed class ImageLinks
     }
 
     /// <summary>
+    /// Liefert das Original für die Anzeige ohne Anmeldung („In neuem Tab öffnen“): ohne Vormerken der Herkunft (gewählt ist damit
+    /// nichts) und einige Minuten im Speicher, damit wiederholte Aufrufe eines Links ThePosterDB nicht jedes Mal erneut fragen.
+    /// </summary>
+    /// <param name="link">Der geprüfte Link.</param>
+    /// <param name="ct">Das Abbruch-Token.</param>
+    /// <returns>Die Bilddaten.</returns>
+    internal async Task<byte[]> ViewAsync(ImageLink link, CancellationToken ct)
+    {
+        var key = string.Create(CultureInfo.InvariantCulture, $"{link.TitleId}|{link.Season}|{link.Page}|{link.PosterId}");
+        Task<byte[]>? task;
+        lock (_viewLock)
+        {
+            TrimViews();
+            if (_views.TryGetValue(key, out var hit))
+            {
+                return hit.Data;
+            }
+
+            if (!_viewsLoading.TryGetValue(key, out task))
+            {
+                task = LoadViewAsync(key, link);
+                _viewsLoading[key] = task;
+            }
+        }
+
+        return await task.WaitAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Holt und entfernt das vorgemerkte Original eines Elements, wenn es eben (vor höchstens 2 Minuten) geladen wurde.
     /// </summary>
     /// <param name="itemId">Die Element-ID.</param>
@@ -107,7 +145,7 @@ public sealed class ImageLinks
         return _pending.TryRemove(itemId, out var p) ? p : null;
     }
 
-    // Zufälliger Schlüssel des Servers, einmal erzeugt; Datei nur für den Jellyfin-Benutzer lesbar.
+    // Zufälliger Schlüssel des Servers, einmal erzeugt; Datei nur für den Jellyfin-Benutzer lesbar (gleich so angelegt).
     private static byte[] LoadKey()
     {
         if (File.Exists(KeyFile))
@@ -120,16 +158,48 @@ public sealed class ImageLinks
         }
 
         var key = RandomNumberGenerator.GetBytes(32);
-        Directory.CreateDirectory(AppliedState.DataDir);
-        var tmp = KeyFile + "." + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture) + ".tmp";
-        File.WriteAllBytes(tmp, key);
-        if (!OperatingSystem.IsWindows())
+        StateFile.WritePrivate(KeyFile, key);
+        return key;
+    }
+
+    private async Task<byte[]> LoadViewAsync(string key, ImageLink link)
+    {
+        await Task.Yield();   // erst eintragen lassen, dann laden
+        try
         {
-            File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            // Nicht an die Anfrage gebunden: Der Abruf wird geteilt, die Grenzen der Sitzung (Zeit, Größe) gelten trotzdem.
+            var url = TpdbSession.TitleUrl(link.TitleId, link.Page, link.Season, "Likes");
+            var (data, _) = await _tpdb.Session.DownloadPosterAsync(url, link.PosterId, CancellationToken.None).ConfigureAwait(false);
+            lock (_viewLock)
+            {
+                _views[key] = (DateTime.UtcNow, data);
+                TrimViews();
+            }
+
+            return data;
+        }
+        finally
+        {
+            lock (_viewLock)
+            {
+                _viewsLoading.Remove(key);
+            }
+        }
+    }
+
+    // Abgelaufene entfernen, dann die ältesten, bis Anzahl und Größe passen (nur unter _viewLock aufrufen).
+    private void TrimViews()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var old in _views.Where(kv => now - kv.Value.At > ViewTime).Select(kv => kv.Key).ToList())
+        {
+            _views.Remove(old);
         }
 
-        File.Move(tmp, KeyFile, true);
-        return key;
+        while (_views.Count > MaxViews || (_views.Count > 1 && _views.Values.Sum(v => (long)v.Data.Length) > MaxViewBytes))
+        {
+            _views.Remove(_views.MinBy(kv => kv.Value.At).Key);
+        }
     }
 
     private string Sign(ImageLink link) => Convert.ToHexStringLower(HMACSHA256.HashData(_key.Value, Encoding.UTF8.GetBytes(link.Payload)));

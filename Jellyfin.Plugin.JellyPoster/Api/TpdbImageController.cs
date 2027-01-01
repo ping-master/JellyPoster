@@ -31,7 +31,7 @@ public class TpdbImageController : ControllerBase
     }
 
     /// <summary>
-    /// Lädt das Original eines signierten Links über die Server-Sitzung.
+    /// Liefert zu einem signierten Link die Vorschau (Bildabruf des Browsers) bzw. das Original (etwa „In neuem Tab öffnen“).
     /// </summary>
     /// <param name="ct">Das Abbruch-Token.</param>
     /// <returns>Das Bild; 403 bei ungültigem Link, 502 wenn ThePosterDB es nicht liefert.</returns>
@@ -44,21 +44,22 @@ public class TpdbImageController : ControllerBase
         var query = Request.Query.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
         if (!ImageLink.TryParse(query, out var link, out var sig) || !_links.Verify(link!, sig))
         {
-            _logger.ImageLinkRejected();
+            _logger.ImageLinkRejected(LogLevel.Debug);   // ohne Anmeldung erreichbar: nicht das Log fluten lassen
             return StatusCode(403);
         }
 
         try
         {
-            // Der Browser lädt die Adresse im Dialog „Bilder bearbeiten“ als Vorschau: dafür nur das Vorschaubild (zwischengespeichert,
-            // ohne Download über die Sitzung). Ein Original gibt es für alles andere, etwa „In neuem Tab öffnen“.
-            if (IsImageRequest() && Request.Query["v"].ToString() is { Length: > 0 } v)
+            // Der Browser lädt die Adresse im Dialog „Bilder bearbeiten“ als Vorschau: dafür nur das (mitsignierte) Vorschaubild,
+            // zwischengespeichert, ohne Download über die Sitzung. Ein Original gibt es für alles andere, etwa „In neuem Tab öffnen“ –
+            // ohne dass es als gewählt gilt, und für einige Minuten zwischengespeichert.
+            if (IsImageRequest() && link!.Preview is { } v)
             {
                 var preview = await _tpdb.PreviewAsync(v, ct).ConfigureAwait(false);
                 return preview is null ? NotFound() : File(preview, ImageTools.MimeType(preview));
             }
 
-            var data = await _links.DownloadAsync(link!, ct).ConfigureAwait(false);
+            var data = await _links.ViewAsync(link!, ct).ConfigureAwait(false);
             return File(data, ImageTools.MimeType(data));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

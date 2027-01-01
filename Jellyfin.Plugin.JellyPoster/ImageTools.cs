@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text.Json;
 using SkiaSharp;
 
@@ -10,6 +11,15 @@ namespace Jellyfin.Plugin.JellyPoster;
 /// </summary>
 internal static class ImageTools
 {
+    /// <summary>
+    /// Die größte Bilddatei, die das Plugin annimmt (Einzel-Download und Eintrag im Set-ZIP).
+    /// </summary>
+    public const long MaxFileBytes = 50L * 1024 * 1024;
+
+    // Größte Maße eines Bildes, das dekodiert wird: ein präpariertes PNG ist komprimiert klein, belegt ausgepackt aber Gigabytes.
+    private const int MaxSide = 16000;
+    private const long MaxPixels = 60_000_000;
+
     private static readonly object SaveLock = new();
     private static readonly Lazy<ConcurrentDictionary<string, byte[]?>> Signatures = new(LoadSignatures);
     private static volatile bool _dirty;
@@ -54,6 +64,7 @@ internal static class ImageTools
     public static byte[] ToJpeg(byte[] raw, int? maxWidth, int quality)
     {
         using var data = SKData.CreateCopy(raw);
+        CheckDimensions(data);
         using var img = SKImage.FromEncodedData(data) ?? throw new InvalidDataException(Localizer.T("err.imageUnreadable"));
         int w = img.Width, h = img.Height;
         if (maxWidth is int mw && w > mw)
@@ -74,11 +85,23 @@ internal static class ImageTools
     }
 
     /// <summary>
-    /// Bereitet Bilddaten für Jellyfin auf: JPEGs unverändert (kein Qualitätsverlust), alles andere als JPEG 92.
+    /// Bereitet Bilddaten für Jellyfin auf: JPEGs unverändert (kein Qualitätsverlust), alles andere als JPEG 92. Übergroße Bilder
+    /// werden abgelehnt – auch JPEGs, die Jellyfin sonst selbst dekodieren würde.
     /// </summary>
     /// <param name="raw">Die Bilddaten.</param>
     /// <returns>Das JPEG.</returns>
-    public static byte[] ForUpload(byte[] raw) => IsJpeg(raw) ? raw : ToJpeg(raw, null, 92);
+    /// <exception cref="InvalidDataException">Das Bild ist nicht lesbar oder zu groß.</exception>
+    public static byte[] ForUpload(byte[] raw)
+    {
+        if (!IsJpeg(raw))
+        {
+            return ToJpeg(raw, null, 92);
+        }
+
+        using var data = SKData.CreateCopy(raw);
+        CheckDimensions(data);
+        return raw;
+    }
 
     /// <summary>
     /// Legt die Signaturen dauerhaft ab, damit große PNG-Packs nur einmal dekodiert werden.
@@ -99,6 +122,51 @@ internal static class ImageTools
             File.WriteAllText(tmp, JsonSerializer.Serialize(data));
             File.Move(tmp, SignatureFile, true);
         }
+    }
+
+    /// <summary>
+    /// Entfernt Signaturen früherer Stände eines Posters („cur:&lt;Element&gt;:&lt;Zeitstempel&gt;:…“): Gilt für ein Element ein neuerer
+    /// Stand, wird der alte nie wieder gefragt. Gespeichert wird beim nächsten <see cref="SaveSignatures"/>.
+    /// </summary>
+    /// <returns>Die Zahl der entfernten Einträge.</returns>
+    public static int PruneSignatures()
+    {
+        var newest = new Dictionary<string, (long Ticks, string Key)>(StringComparer.Ordinal);
+        var stale = new List<string>();
+        foreach (var key in Signatures.Value.Keys)
+        {
+            var parts = key.Split(':', 4);
+            if (parts.Length < 4 || parts[0] != "cur" || !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks))
+            {
+                continue;
+            }
+
+            if (!newest.TryGetValue(parts[1], out var best))
+            {
+                newest[parts[1]] = (ticks, key);
+            }
+            else if (ticks > best.Ticks)
+            {
+                stale.Add(best.Key);
+                newest[parts[1]] = (ticks, key);
+            }
+            else
+            {
+                stale.Add(key);
+            }
+        }
+
+        foreach (var key in stale)
+        {
+            Signatures.Value.TryRemove(key, out _);
+        }
+
+        if (stale.Count > 0)
+        {
+            _dirty = true;
+        }
+
+        return stale.Count;
     }
 
     /// <summary>
@@ -146,6 +214,20 @@ internal static class ImageTools
         return sum / (255.0 * a.Length) < 0.035;
     }
 
+    // Maße aus dem Kopf der Datei (dekodiert nichts). Kennt SkiaSharp das Format nicht, bleibt es beim bisherigen Weg.
+    [SuppressMessage("Maintainability", "CA1508:Toten bedingten Code vermeiden", Justification = "SKCodec.Create liefert bei unbekanntem Format null, obwohl die Signatur nicht-null verspricht.")]
+    private static void CheckDimensions(SKData data)
+    {
+        using var codec = SKCodec.Create(data);
+        if (codec is not null && TooLarge(codec.Info))
+        {
+            throw new InvalidDataException(Localizer.T("err.imageTooLarge"));
+        }
+    }
+
+    private static bool TooLarge(SKImageInfo info) =>
+        info.Width > MaxSide || info.Height > MaxSide || (long)info.Width * info.Height > MaxPixels;
+
     private static ConcurrentDictionary<string, byte[]?> LoadSignatures()
     {
         var d = new ConcurrentDictionary<string, byte[]?>(StringComparer.Ordinal);
@@ -172,7 +254,7 @@ internal static class ImageTools
     {
         using var data = SKData.CreateCopy(raw);
         using var codec = SKCodec.Create(data);
-        if (codec is null)
+        if (codec is null || TooLarge(codec.Info))
         {
             return null;
         }

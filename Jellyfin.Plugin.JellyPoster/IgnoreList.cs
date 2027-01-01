@@ -1,4 +1,4 @@
-using System.Text.Json;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.JellyPoster;
 
@@ -8,7 +8,17 @@ namespace Jellyfin.Plugin.JellyPoster;
 public sealed class IgnoreList
 {
     private readonly object _lock = new();
+    private readonly ILogger<IgnoreList> _logger;
     private HashSet<Guid>? _data;
+
+    /// <summary>
+    /// Initialisiert eine neue Instanz der <see cref="IgnoreList"/> Klasse.
+    /// </summary>
+    /// <param name="logger">Der Logger.</param>
+    public IgnoreList(ILogger<IgnoreList> logger)
+    {
+        _logger = logger;
+    }
 
     /// <summary>
     /// Holt die Zahl der ausgeblendeten Elemente.
@@ -51,30 +61,10 @@ public sealed class IgnoreList
             var d = Load();
             if (ignore ? d.Add(id) : d.Remove(id))
             {
-                Directory.CreateDirectory(AppliedState.DataDir);
-                var tmp = FilePath + ".tmp";
-                File.WriteAllText(tmp, JsonSerializer.Serialize(d));
-                File.Move(tmp, FilePath, true);
+                StateFile.Save(FilePath, d);
             }
         }
     }
 
-    private HashSet<Guid> Load()
-    {
-        if (_data is not null)
-        {
-            return _data;
-        }
-
-        try
-        {
-            _data = File.Exists(FilePath) ? JsonSerializer.Deserialize<HashSet<Guid>>(File.ReadAllText(FilePath)) ?? [] : [];
-        }
-        catch (JsonException)
-        {
-            _data = [];
-        }
-
-        return _data;
-    }
+    private HashSet<Guid> Load() => _data ??= StateFile.Load<HashSet<Guid>>(FilePath, _logger) ?? [];
 }

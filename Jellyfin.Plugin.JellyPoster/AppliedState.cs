@@ -1,5 +1,5 @@
-using System.Text.Json;
 using MediaBrowser.Controller.Entities;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.JellyPoster;
 
@@ -9,7 +9,17 @@ namespace Jellyfin.Plugin.JellyPoster;
 public sealed class AppliedState
 {
     private readonly object _lock = new();
+    private readonly ILogger<AppliedState> _logger;
     private Dictionary<Guid, AppliedRecord>? _data;
+
+    /// <summary>
+    /// Initialisiert eine neue Instanz der <see cref="AppliedState"/> Klasse.
+    /// </summary>
+    /// <param name="logger">Der Logger.</param>
+    public AppliedState(ILogger<AppliedState> logger)
+    {
+        _logger = logger;
+    }
 
     /// <summary>
     /// Holt den Datenordner des Plugins.
@@ -20,11 +30,6 @@ public sealed class AppliedState
     /// Holt den Ordner mit den gesicherten Postern vor dem ersten Setzen.
     /// </summary>
     internal static string BackupDir => Path.Combine(DataDir, "backup");
-
-    /// <summary>
-    /// Holt den Ordner für Vorschaubilder.
-    /// </summary>
-    internal static string ThumbDir => Path.Combine(DataDir, "thumbs");
 
     private static string FilePath => Path.Combine(DataDir, "applied.json");
 
@@ -117,32 +122,7 @@ public sealed class AppliedState
         }
     }
 
-    private static void Save(Dictionary<Guid, AppliedRecord> d)
-    {
-        Directory.CreateDirectory(DataDir);
-        var tmp = FilePath + ".tmp";
-        System.IO.File.WriteAllText(tmp, JsonSerializer.Serialize(d));
-        System.IO.File.Move(tmp, FilePath, true);
-    }
+    private static void Save(Dictionary<Guid, AppliedRecord> d) => StateFile.Save(FilePath, d);
 
-    private Dictionary<Guid, AppliedRecord> Load()
-    {
-        if (_data is not null)
-        {
-            return _data;
-        }
-
-        try
-        {
-            _data = System.IO.File.Exists(FilePath)
-                ? JsonSerializer.Deserialize<Dictionary<Guid, AppliedRecord>>(System.IO.File.ReadAllText(FilePath)) ?? []
-                : [];
-        }
-        catch (JsonException)
-        {
-            _data = [];
-        }
-
-        return _data;
-    }
+    private Dictionary<Guid, AppliedRecord> Load() => _data ??= StateFile.Load<Dictionary<Guid, AppliedRecord>>(FilePath, _logger) ?? [];
 }

@@ -30,6 +30,11 @@ internal sealed class TpdbSession : IDisposable
     private static readonly Regex LikeCall = new(@"\$\.post\(""(https://theposterdb\.com/api/handle/like/poster)"",\s*\{\s*_token:\s*""([^""]+)"",\s*api_token:\s*""([^""]+)""", RegexOptions.Compiled);
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly TimeSpan MaxWait = TimeSpan.FromMinutes(2);   // längere Pausen nicht abwarten, sondern sofort melden
+
+    // Grenzen fürs Lesen einer Antwort: HttpClient.Timeout gilt bei ResponseHeadersRead nur bis zu den Kopfzeilen, eine still
+    // abgerissene Verbindung hinge sonst beim Empfangen unbegrenzt – und eine übergroße Antwort landete ganz im Speicher.
+    private static readonly (long Bytes, TimeSpan Time) PageLimit = (10L * 1024 * 1024, TimeSpan.FromMinutes(2));
+    private static readonly (long Bytes, TimeSpan Time) PosterLimit = (ImageTools.MaxFileBytes, TimeSpan.FromMinutes(5));
     private static DateTime _last = DateTime.MinValue;
     private static DateTime _pausedUntil = DateTime.MinValue;   // ThePosterDB bremst (429 bzw. Kontingent aufgebraucht)
 
@@ -38,6 +43,7 @@ internal sealed class TpdbSession : IDisposable
     private readonly ILogger _logger;
     private readonly string? _file;
     private readonly SemaphoreSlim _loginLock = new(1, 1);
+    private readonly object _saveLock = new();   // Speichern und Löschen der Sitzungsdatei nacheinander
     private readonly Dictionary<string, (DateTime At, string Html)> _pages = new(StringComparer.Ordinal);
     private string? _lastPage;
     private string? _loggedInAs;
@@ -174,6 +180,7 @@ internal sealed class TpdbSession : IDisposable
                 EnsureOk(res);   // gebremst ist nicht „falsches Passwort“
             }
 
+            await BufferAsync(res, PageLimit, ct).ConfigureAwait(false);
             var html = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             var final = res.RequestMessage?.RequestUri?.AbsolutePath ?? "/login";
             if (res.IsSuccessStatusCode && !final.StartsWith("/login", StringComparison.Ordinal) && IsLoggedInPage(html))
@@ -186,11 +193,11 @@ internal sealed class TpdbSession : IDisposable
                 }
 
                 Save();
-                _logger.LoggedIn(_loggedInAs);
+                _logger.LoggedIn();
                 return true;
             }
 
-            _logger.LoginFailed(login, (int)res.StatusCode, final);
+            _logger.LoginFailed((int)res.StatusCode, final);
             return false;
         }
         finally
@@ -216,9 +223,15 @@ internal sealed class TpdbSession : IDisposable
             _pages.Clear();
         }
 
-        if (_file is not null && File.Exists(_file))
+        if (_file is not null)
         {
-            File.Delete(_file);
+            lock (_saveLock)
+            {
+                if (File.Exists(_file))
+                {
+                    File.Delete(_file);
+                }
+            }
         }
     }
 
@@ -258,11 +271,20 @@ internal sealed class TpdbSession : IDisposable
             _idSearch = true;
             return hits;
         }
-        catch (HttpRequestException ex) when (ex.Message.Contains("HTTP 30", StringComparison.Ordinal))
+        catch (HttpRequestException ex) when (ex.StatusCode is { } sc && (int)sc is >= 300 and < 500 && sc != HttpStatusCode.TooManyRequests)
         {
+            // Ohne Pro leitet die Seite im Kreis um (3xx) bzw. lehnt ab: bis zur nächsten Anmeldung nur noch nach Namen suchen.
             _idSearch = false;
-            _logger.IdSearchUnavailable(ex.Message);
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                _logger.IdSearchUnavailable(string.Create(CultureInfo.InvariantCulture, $"HTTP {(int)sc}"));
+            }
+
             return [];
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is { } sc && (int)sc >= 500)
+        {
+            return [];   // Störung bei ThePosterDB: diesmal nach Namen suchen, die ID-Suche bleibt verfügbar
         }
     }
 
@@ -383,6 +405,7 @@ internal sealed class TpdbSession : IDisposable
         req.Headers.Referrer = new Uri(pageUrl);
         using var res = await SendAsync(req, ct).ConfigureAwait(false);
         await EnsureFileAsync(res, "err.pageInsteadOfImage", ct).ConfigureAwait(false);
+        await BufferAsync(res, PosterLimit, ct).ConfigureAwait(false);
         var data = await res.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
         if (!ImageTools.LooksLikeImage(data))
         {
@@ -509,6 +532,7 @@ internal sealed class TpdbSession : IDisposable
         req.Headers.Accept.Clear();
         req.Headers.Accept.ParseAdd("application/json, text/javascript, */*; q=0.01");
         using var res = await SendAsync(req, ct).ConfigureAwait(false);
+        await BufferAsync(res, PageLimit, ct).ConfigureAwait(false);
         var body = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         lock (_pages)
         {
@@ -574,6 +598,7 @@ internal sealed class TpdbSession : IDisposable
             });
         }
 
+        TpdbClient.RememberPreviews(list);
         return list;
     }
 
@@ -761,6 +786,31 @@ internal sealed class TpdbSession : IDisposable
         return new HttpRequestException(Localizer.T("err.throttledWait", ("count", min)), null, HttpStatusCode.TooManyRequests);
     }
 
+    // Die Antwort mit Frist und Größengrenze ganz einlesen; danach liest ReadAs…Async aus dem Puffer. Zeitüberschreitung kommt als
+    // HttpRequestException (mit TimeoutException darin), eine zu große Antwort als InvalidOperationException – beides fangen die Aufrufer.
+    private static async Task BufferAsync(HttpResponseMessage res, (long Bytes, TimeSpan Time) limit, CancellationToken ct)
+    {
+        if (res.Content.Headers.ContentLength > limit.Bytes)
+        {
+            throw new InvalidOperationException(Localizer.T("err.tooLarge"));
+        }
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(limit.Time);
+        try
+        {
+            await res.Content.LoadIntoBufferAsync(limit.Bytes, cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new HttpRequestException(Localizer.T("err.timeout"), new TimeoutException(ex.Message, ex));
+        }
+        catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded)
+        {
+            throw new InvalidOperationException(Localizer.T("err.tooLarge"), ex);   // mehr als die Grenze ohne Content-Length
+        }
+    }
+
     // Antwort auf einen Download prüfen: 401/419, Umleitung zur Anmeldung oder eine Seite ohne Abmelde-Link statt der Datei = Sitzung abgelaufen.
     private async Task EnsureFileAsync(HttpResponseMessage res, string notFileKey, CancellationToken ct)
     {
@@ -774,6 +824,7 @@ internal sealed class TpdbSession : IDisposable
         EnsureOk(res);
         if (res.Content.Headers.ContentType?.MediaType is "text/html")
         {
+            await BufferAsync(res, PageLimit, ct).ConfigureAwait(false);
             if (!IsLoggedInPage(await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false)))
             {
                 Expire();
@@ -787,7 +838,7 @@ internal sealed class TpdbSession : IDisposable
     {
         if (_loggedInAs is not null)
         {
-            _logger.SessionExpired(_loggedInAs);
+            _logger.SessionExpired();
             _loggedInAs = null;
         }
     }
@@ -822,7 +873,7 @@ internal sealed class TpdbSession : IDisposable
     private Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
     {
         req.Headers.UserAgent.Clear();
-        req.Headers.UserAgent.ParseAdd(TpdbClient.UserAgent);
+        req.Headers.UserAgent.ParseAdd(TpdbClient.UserAgentFor(_logger));
         return SendCoreAsync(_http, req, _logger, ct);
     }
 
@@ -848,6 +899,7 @@ internal sealed class TpdbSession : IDisposable
         using var res = await SendAsync(req, ct).ConfigureAwait(false);
         EnsureOk(res);
         _lastPage = url;
+        await BufferAsync(res, PageLimit, ct).ConfigureAwait(false);
         var html = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (html.Contains("</html>", StringComparison.OrdinalIgnoreCase) && !IsLoggedInPage(html))
         {
@@ -867,33 +919,36 @@ internal sealed class TpdbSession : IDisposable
         return html;
     }
 
-    // Sitzung speichern – nur Cookies, nie das Passwort; Datei nur für den Jellyfin-Benutzer lesbar.
+    // Sitzung speichern – nur Cookies, nie das Passwort; Datei nur für den Jellyfin-Benutzer lesbar (gleich so angelegt). Nacheinander
+    // (gleichzeitige Downloads) und nicht mehr, wenn inzwischen abgemeldet wurde – sonst stünde eine gelöschte Sitzung wieder auf der Platte.
     private void Save()
     {
-        if (_file is null || _loggedInAs is null)
+        if (_file is null)
         {
             return;
         }
 
-        var cookies = _cookies.GetAllCookies().Where(c => !c.Expired).Select(c => new StoredCookie
+        lock (_saveLock)
         {
-            Name = c.Name,
-            Value = c.Value,
-            Domain = c.Domain,
-            Path = c.Path,
-            Expires = c.Expires,
-            Secure = c.Secure,
-            HttpOnly = c.HttpOnly,
-        }).ToList();
-        Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-        var tmp = _file + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(new StoredSession { Account = _loggedInAs, Cookies = cookies }));
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        }
+            var account = _loggedInAs;
+            if (account is null)
+            {
+                return;
+            }
 
-        File.Move(tmp, _file, true);
+            var cookies = _cookies.GetAllCookies().Where(c => !c.Expired).Select(c => new StoredCookie
+            {
+                Name = c.Name,
+                Value = c.Value,
+                Domain = c.Domain,
+                Path = c.Path,
+                Expires = c.Expires,
+                Secure = c.Secure,
+                HttpOnly = c.HttpOnly,
+            }).ToList();
+            var json = JsonSerializer.SerializeToUtf8Bytes(new StoredSession { Account = account, Cookies = cookies });
+            StateFile.WritePrivate(_file, json, () => _loggedInAs is not null);
+        }
     }
 
     private void Restore()

@@ -148,7 +148,9 @@ installed from the repository automatically when a new release is published.
    of `main`.
 
 The rest is done by the workflow `.github/workflows/release.yml`, which runs for every pushed tag
-that starts with `v`:
+that starts with `v`. It has two jobs. The first one builds and tests with read access only and
+without credentials in its checkout, because the build runs code from outside the repository (the
+.NET SDK image and the analyzer packages):
 
 1. It checks out `main` and stops if the tag does not point at its newest commit.
 2. It pulls the image `jellyfin/jellyfin:12.4` and creates a container named `jellyfin` from it,
@@ -157,10 +159,19 @@ that starts with `v`:
    build.
 4. It runs the smoke test, `./tests/smoke.sh`, and stops if a check fails. See [Testing](#testing).
 5. It stops if the version in `out/meta.json` does not match the tag.
-6. It runs `tools/release.py`, which writes the ZIP and updates `manifest.json`.
-7. It creates the GitHub release "JellyPoster <version>" with the ZIP. The release notes are the
+6. It hands on the DLL and `meta.json` to the second job.
+
+The second job is the only one that may write to the repository. It starts from a fresh checkout
+of `main`, so nothing from the build can change the scripts it runs:
+
+1. It stops if the tag no longer points at the newest commit of `main`.
+2. It runs `tools/release.py`, which writes the ZIP and updates `manifest.json`.
+3. It creates the GitHub release "JellyPoster <version>" with the ZIP. The release notes are the
    changelog line.
-8. It commits `manifest.json` to `main` and pushes it.
+4. It commits `manifest.json` to `main` and pushes it.
+
+The actions used by the workflows are pinned to full commit SHAs. The tag each SHA stands for is
+noted next to it.
 
 The Jellyfin version that releases are built for is set in one place, at the top of the workflow
 (`JELLYFIN_IMAGE` and `TARGET_ABI`).
@@ -254,7 +265,7 @@ It needs Docker and Python 3. It needs no ThePosterDB account and sends nothing 
 
 The test starts a fresh Jellyfin 12.4 server in a Docker container, puts the build from `out/`
 into it and runs Jellyfin's first-run wizard. The test server can only be reached from the same
-machine. Then the test makes 14 checks and prints one line per check, starting with `ok` or
+machine. Then the test makes 26 checks and prints one line per check, starting with `ok` or
 `FAIL`. If a check fails, it exits with code 1. Afterwards it removes the test server and its
 files. A run takes about 20 seconds. The first run also has to download the Jellyfin image.
 
@@ -265,10 +276,12 @@ files. A run takes about 20 seconds. The first run also has to download the Jell
 - The interface texts are delivered in English and in German.
 - The library overview answers for an empty library.
 - The ThePosterDB status says that nobody is signed in.
-- The scheduled task is registered.
-- Three access checks without a Jellyfin login: the library route asks for a login, the route for
-  preview images refuses addresses outside ThePosterDB's image server, and the signed image link
-  refuses a wrong signature.
+- Both scheduled tasks are registered.
+- A user without administrator rights is created. The plugin's routes refuse this user.
+- Access checks without a Jellyfin login: the library route asks for a login, the route for
+  preview images refuses addresses outside ThePosterDB's image server and addresses with a query,
+  serves an image from its cache, and does not fetch an address that the plugin did not hand out.
+  The signed image link refuses a wrong signature.
 - The server log contains no errors from the plugin.
 
 ### What is not checked

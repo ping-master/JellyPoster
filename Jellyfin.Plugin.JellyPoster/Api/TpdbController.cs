@@ -376,7 +376,8 @@ public class TpdbController : ControllerBase
     });
 
     /// <summary>
-    /// Liefert ein öffentliches Vorschaubild von ThePosterDB (zwischengespeichert).
+    /// Liefert ein öffentliches Vorschaubild von ThePosterDB (zwischengespeichert). Ohne Anmeldung erreichbar, weil der Browser sie in
+    /// &lt;img&gt; lädt; von ThePosterDB geholt wird deshalb nur, was das Plugin selbst ausgegeben hat (siehe <see cref="TpdbClient.PublicPreviewAsync"/>).
     /// </summary>
     /// <param name="u">Die Adresse des Vorschaubilds.</param>
     /// <param name="ct">Das Abbruch-Token.</param>
@@ -385,7 +386,7 @@ public class TpdbController : ControllerBase
     [AllowAnonymous]
     public Task<ActionResult> Img([FromQuery] string u, CancellationToken ct) => Guard(async () =>
     {
-        var data = string.IsNullOrEmpty(u) ? null : await _tpdb.PreviewAsync(u, ct).ConfigureAwait(false);
+        var data = string.IsNullOrEmpty(u) ? null : await _tpdb.PublicPreviewAsync(u, ct).ConfigureAwait(false);
         if (data is null)
         {
             return NotFound();
@@ -1170,9 +1171,17 @@ public class TpdbController : ControllerBase
         {
             return Fail(Localizer.T("err.timeout"), 504);
         }
+        catch (HttpRequestException ex) when (ex.InnerException is TimeoutException)
+        {
+            return Fail(Localizer.T("err.timeout"), 504);   // Antwort kam nicht rechtzeitig vollständig an
+        }
         catch (InvalidOperationException ex)
         {
             return Fail(ex.Message);
+        }
+        catch (InvalidDataException ex)
+        {
+            return Fail(ex.Message);   // Bild nicht lesbar oder zu groß
         }
         catch (HttpRequestException ex)
         {

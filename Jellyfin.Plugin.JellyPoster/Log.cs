@@ -100,19 +100,17 @@ internal static partial class Log
     [LoggerMessage(EventId = 12, Level = LogLevel.Warning, Message = "ThePosterDB: login form without _token")]
     internal static partial void LoginFormWithoutToken(this ILogger logger);
 
-    /// <summary>Anmeldung bei ThePosterDB erfolgreich.</summary>
+    /// <summary>Anmeldung bei ThePosterDB erfolgreich (ohne Kontonamen: oft die E-Mail-Adresse, und Logs werden in Issues geteilt).</summary>
     /// <param name="logger">Logger.</param>
-    /// <param name="user">Benutzername.</param>
-    [LoggerMessage(EventId = 13, Level = LogLevel.Information, Message = "ThePosterDB: signed in as {User}")]
-    internal static partial void LoggedIn(this ILogger logger, string? user);
+    [LoggerMessage(EventId = 13, Level = LogLevel.Information, Message = "ThePosterDB: signed in")]
+    internal static partial void LoggedIn(this ILogger logger);
 
-    /// <summary>Anmeldung bei ThePosterDB fehlgeschlagen.</summary>
+    /// <summary>Anmeldung bei ThePosterDB fehlgeschlagen (ohne die Eingabe – dort steht mitunter versehentlich das Passwort).</summary>
     /// <param name="logger">Logger.</param>
-    /// <param name="user">Benutzername oder E-Mail.</param>
     /// <param name="code">HTTP-Status.</param>
     /// <param name="path">Ziel der letzten Umleitung.</param>
-    [LoggerMessage(EventId = 14, Level = LogLevel.Warning, Message = "ThePosterDB: sign-in as {User} failed (HTTP {Code}, target {Path})")]
-    internal static partial void LoginFailed(this ILogger logger, string user, int code, string? path);
+    [LoggerMessage(EventId = 14, Level = LogLevel.Warning, Message = "ThePosterDB: sign-in failed (HTTP {Code}, target {Path})")]
+    internal static partial void LoginFailed(this ILogger logger, int code, string? path);
 
     /// <summary>Die ID-Suche gibt es nur mit TPDb Pro.</summary>
     /// <param name="logger">Logger.</param>
@@ -144,9 +142,8 @@ internal static partial class Log
 
     /// <summary>Die ThePosterDB-Sitzung ist abgelaufen.</summary>
     /// <param name="logger">Logger.</param>
-    /// <param name="user">Benutzername.</param>
-    [LoggerMessage(EventId = 19, Level = LogLevel.Information, Message = "ThePosterDB: session of {User} expired")]
-    internal static partial void SessionExpired(this ILogger logger, string? user);
+    [LoggerMessage(EventId = 19, Level = LogLevel.Information, Message = "ThePosterDB: session expired")]
+    internal static partial void SessionExpired(this ILogger logger);
 
     /// <summary>Die gespeicherte Sitzung war nicht lesbar.</summary>
     /// <param name="logger">Logger.</param>
@@ -237,10 +234,11 @@ internal static partial class Log
     [LoggerMessage(EventId = 33, Level = LogLevel.Debug, Message = "JellyPoster: request {Path} cancelled by the browser")]
     internal static partial void RequestAborted(this ILogger logger, string path);
 
-    /// <summary>Ein signierter Bild-Link war ungültig oder abgelaufen.</summary>
+    /// <summary>Ein signierter Bild-Link war ungültig oder abgelaufen (ohne Anmeldung nur Debug – sonst ließe sich das Log von außen fluten).</summary>
     /// <param name="logger">Logger.</param>
-    [LoggerMessage(EventId = 34, Level = LogLevel.Warning, Message = "JellyPoster: rejected invalid or expired image link")]
-    internal static partial void ImageLinkRejected(this ILogger logger);
+    /// <param name="level">Stufe.</param>
+    [LoggerMessage(EventId = 34, Message = "JellyPoster: rejected invalid or expired image link")]
+    internal static partial void ImageLinkRejected(this ILogger logger, LogLevel level);
 
     /// <summary>Ein Original für den Bildanbieter konnte nicht geladen werden.</summary>
     /// <param name="logger">Logger.</param>
@@ -343,4 +341,32 @@ internal static partial class Log
     /// <param name="kilobytes">Größe in KB.</param>
     [LoggerMessage(EventId = 48, Level = LogLevel.Debug, Message = "ThePosterDB: {Poster} from the ZIP of set {Set}, {Kilobytes} KB")]
     internal static partial void PosterFromZip(this ILogger logger, string poster, string set, int kilobytes);
+
+    /// <summary>Die Browser-Kennung aus den Einstellungen ist kein gültiger User-Agent – es gilt die Vorgabe.</summary>
+    /// <param name="logger">Logger.</param>
+    /// <param name="userAgent">Die eingetragene Kennung.</param>
+    [LoggerMessage(EventId = 49, Level = LogLevel.Warning, Message = "JellyPoster: the user agent in the settings is not valid (\"{UserAgent}\") – using the default one")]
+    internal static partial void UserAgentInvalid(this ILogger logger, string userAgent);
+
+    /// <summary>Eine Zustandsdatei war nicht lesbar und wurde beiseitegelegt.</summary>
+    /// <param name="logger">Logger.</param>
+    /// <param name="ex">Ursache.</param>
+    /// <param name="file">Datei.</param>
+    /// <param name="aside">Neuer Name der kaputten Datei.</param>
+    [LoggerMessage(EventId = 50, Level = LogLevel.Warning, Message = "JellyPoster: {File} is not readable and was kept as {Aside}")]
+    internal static partial void StateFileBroken(this ILogger logger, Exception ex, string file, string aside);
+
+    /// <summary>Eine Zustandsdatei wurde aus ihrer Sicherung gelesen.</summary>
+    /// <param name="logger">Logger.</param>
+    /// <param name="file">Datei.</param>
+    [LoggerMessage(EventId = 51, Level = LogLevel.Warning, Message = "JellyPoster: {File} restored from its backup (.bak)")]
+    internal static partial void StateFileRestored(this ILogger logger, string file);
+
+    /// <summary>Die Caches wurden aufgeräumt.</summary>
+    /// <param name="logger">Logger.</param>
+    /// <param name="files">Anzahl gelöschter Dateien.</param>
+    /// <param name="megabytes">Freigegebener Platz in MB.</param>
+    /// <param name="left">Größe des Vorschau-Caches danach in MB.</param>
+    [LoggerMessage(EventId = 52, Level = LogLevel.Information, Message = "JellyPoster: cache cleanup removed {Files} files ({Megabytes} MB), preview cache now {Left} MB")]
+    internal static partial void CacheCleaned(this ILogger logger, int files, long megabytes, long left);
 }

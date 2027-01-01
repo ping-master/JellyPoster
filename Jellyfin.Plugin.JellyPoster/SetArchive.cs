@@ -8,7 +8,7 @@ namespace Jellyfin.Plugin.JellyPoster;
 /// </summary>
 internal sealed class SetArchive
 {
-    private const long MaxEntryBytes = 200L * 1024 * 1024;
+    private const long MaxEntryBytes = ImageTools.MaxFileBytes;
 
     private readonly string _file;
     private readonly IReadOnlyList<string> _names;

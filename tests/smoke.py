@@ -6,11 +6,14 @@
 Prints one line per check and exits with code 1 if any check fails. Sends nothing to ThePosterDB.
 """
 import glob
+import hashlib
 import json
+import os
 import secrets
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 BASE, VERSION, LOG_DIR = sys.argv[1].rstrip("/"), sys.argv[2], sys.argv[3]
@@ -88,11 +91,52 @@ check("ThePosterDB status: not signed in", status == 200 and json.loads(body).ge
 
 tasks = json.loads(call("GET", "/ScheduledTasks", token=token)[1])
 check("scheduled task is registered", any(t.get("Key") == "JellyPosterNewSeasons" for t in tasks))
+check("cache cleanup task is registered", any(t.get("Key") == "JellyPosterCacheCleanup" for t in tasks))
+
+# a signed-in user who is not an administrator gets nothing from the plugin
+viewer_password = secrets.token_urlsafe(18)
+status, _ = call("POST", "/Users/New", {"Name": "viewer", "Password": viewer_password}, token=token)
+status, body = call("POST", "/Users/AuthenticateByName", {"Username": "viewer", "Pw": viewer_password}) if status == 200 else (status, b"")
+check("test user without admin rights can sign in", status == 200, f"HTTP {status}")
+if status == 200:
+    viewer = json.loads(body)["AccessToken"]
+    for method, path, payload in (
+        ("GET", "/JellyPoster/Library", None),
+        ("GET", "/JellyPoster/Strings?lang=en", None),
+        ("POST", "/JellyPoster/Undo", {"itemIds": []}),
+        ("GET", "/JellyPoster/Tpdb/Status", None),
+        ("GET", "/JellyPoster/Tpdb/Jobs", None),
+        ("POST", "/JellyPoster/Tpdb/Jobs", {}),
+        ("POST", "/JellyPoster/Tpdb/Login", {}),
+    ):
+        got = call(method, path, payload, token=viewer)[0]
+        check(f"{method} {path.split('?')[0]} refuses non-admins", got == 403, f"HTTP {got}")
 
 # without a Jellyfin login
 check("library needs a login", call("GET", "/JellyPoster/Library", token=False)[0] == 401)
 check("image route refuses other hosts", call("GET", "/JellyPoster/Tpdb/Img?u=https://example.com/a.jpg", token=False)[0] == 404)
-check("signed image link refuses a wrong signature", call("GET", "/JellyPoster/Bild/Original?p=1&x=9999999999&sig=00", token=False)[0] == 403)
+link = "i=" + "0" * 32 + "&t=1&s=&p=1&id=1&x=9999999999&sig=00&v=x"   # well-formed, so the signature itself is checked
+check("signed image link refuses a wrong signature", call("GET", "/JellyPoster/Bild/Original?" + link, token=False)[0] == 403)
+
+# the preview route serves its cache (file name = SHA-1 of the address), but fetches nothing it did not hand out itself
+PREVIEW = "https://images.theposterdb.com/prod/public/images/posters/optimized/shows/1/season_1/" + "a" * 40 + ".jpg"
+cache = os.path.join(os.path.dirname(LOG_DIR.rstrip("/")), "plugins", "Jellyfin.Plugin.JellyPoster", "tpdb-cache")
+os.makedirs(cache, exist_ok=True)
+jpeg = b"\xff\xd8\xff\xe0smoke-test"
+with open(os.path.join(cache, hashlib.sha1(PREVIEW.encode()).hexdigest() + ".jpg"), "wb") as f:
+    f.write(jpeg)
+
+
+def img(u):
+    return call("GET", "/JellyPoster/Tpdb/Img?u=" + urllib.parse.quote(u, safe=""), token=False)
+
+
+status, body = img(PREVIEW)
+check("image route serves cached previews", status == 200 and body == jpeg, f"HTTP {status}")
+check("image route refuses previews with a query", img(PREVIEW + "?n=1")[0] == 404)
+unknown = PREVIEW.replace("a" * 40, "b" * 40)
+check("image route does not fetch unknown previews", img(unknown)[0] == 404
+      and not os.path.exists(os.path.join(cache, hashlib.sha1(unknown.encode()).hexdigest() + ".jpg")))
 
 errors = [line for f in glob.glob(LOG_DIR + "/log_*.log") for line in open(f, encoding="utf-8", errors="replace")
           if "JellyPoster" in line and ("[ERR]" in line or "[FTL]" in line)]

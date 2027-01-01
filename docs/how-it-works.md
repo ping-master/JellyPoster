@@ -14,11 +14,16 @@ links that a signed-in visitor clicks.
   task. Signing in again replaces the previous sign-in.
 - **The password is not stored.** It is sent once to ThePosterDB's sign-in form. After that only
   the session cookies are kept, in `tpdb-sitzung.json`. On systems other than Windows the file is
-  readable and writable by the Jellyfin user only (mode 600).
+  created readable and writable by the Jellyfin user only (mode 600). On Windows it gets the
+  permissions of the plugin's data folder, so make sure only the account that runs Jellyfin can
+  read that folder.
 - **The session survives restarts.** The cookies are loaded again when the server starts.
 - **Expired sessions are noticed.** If ThePosterDB answers like it does for a visitor who is not
   signed in, the plugin marks the session as expired and asks you to sign in again.
-- **Signing out** discards the cookies and deletes the file.
+- **Signing out** discards the cookies and deletes the file. The session stays valid at
+  ThePosterDB until it expires there or you change your ThePosterDB password.
+- **The account name is not logged.** Messages about signing in, failed sign-ins and expired
+  sessions in the Jellyfin log do not contain the account name or what was typed into the form.
 
 Searching and looking at sets works without a sign-in. Downloading and liking need it. A like is
 sent to ThePosterDB under the signed-in account, in the same way as the heart button on the
@@ -127,7 +132,11 @@ minutes without use and whenever the server starts or stops.
 |---|---|---|
 | Web pages of ThePosterDB | Memory | 30 minutes |
 | Set layouts | `tpdb-sets/` | 7 days |
-| Preview images | `tpdb-cache/` | Not removed automatically |
+| Preview images | `tpdb-cache/` | Removed after 60 days without use; the folder is kept below 1 GB, oldest first |
+
+The scheduled task "Clean up caches" runs weekly (Sunday, 04:00). Besides the preview images it
+removes set layouts older than 7 days, leftover temporary files and image signatures of poster
+versions that have been replaced since. Anything removed is loaded again when it is needed.
 
 ## User agent and headers
 
@@ -197,12 +206,12 @@ JellyPoster registers "ThePosterDB" as an image source in Jellyfin, for the post
 shows, seasons and collections.
 
 - In Jellyfin's "Edit images" dialog it lists the posters of the title by likes (the first two
-  pages). It needs the plugin's sign-in. For a season of a show with different numbering it lists
-  nothing until a mapping is saved.
+  pages). It needs the plugin's sign-in and answers administrators only. For a season of a show
+  with different numbering it lists nothing until a mapping is saved.
 - The dialog shows previews that the plugin serves from its cache; nothing is downloaded through
-  the sign-in while you browse. The full image is only downloaded when you select one: the plugin
-  handles that step inside the server and records creator and set, as it does for posters
-  applied on its own page.
+  the sign-in while you browse. The full image is only downloaded when you select one, or when you
+  open an image in a new tab: the plugin handles selecting inside the server and records creator
+  and set, as it does for posters applied on its own page.
 - During automatic metadata refreshes the provider downloads nothing by default. The setting
   "Also use ThePosterDB when refreshing metadata" turns that on. Jellyfin's own image fetcher
   settings of each library then decide where it is used.
@@ -231,7 +240,16 @@ Jellyfin's plugin directory.
 | `bildlink-schluessel.bin` | Random key that signs image links (mode 600), see [api.md](api.md) |
 | `signaturen.json` | Image signatures used to recognise posters that are already applied |
 | `tpdb-nachsehen.json` | When the automation last looked up a show or collection |
+| `*.bak` | The previous version of `applied.json`, `gemerkte-sets.json`, `staffel-zuordnung.json`, `titel-wahl.json`, `ignoriert.json` and `tpdb-nachsehen.json` |
 | `tpdb-cache/` | Preview images |
 | `tpdb-sets/` | Cached set layouts |
+
+These files are written completely before they replace the old version, and the old version is
+kept as `<file>.bak`. If a file cannot be read, for example after a power failure, the plugin does not
+overwrite it: it renames it to `<file>.broken-<time>`, writes a warning to the log and reads the
+`.bak` file instead.
+
+Images are only processed up to 50 MB per file and 60 megapixels (at most 16,000 pixels per side).
+Larger images are refused with an error for that poster.
 
 The settings from the "Settings" tab are saved as the plugin's configuration by Jellyfin itself.

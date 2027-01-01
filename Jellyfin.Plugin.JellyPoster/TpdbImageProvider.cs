@@ -7,6 +7,7 @@ using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Providers;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.JellyPoster;
@@ -14,7 +15,9 @@ namespace Jellyfin.Plugin.JellyPoster;
 /// <summary>
 /// Bildanbieter „ThePosterDB“ für den Dialog „Bilder bearbeiten“: die Poster der Titelseite nach Likes
 /// (bei Staffeln mit Staffel-Filter und gespeicherter Staffel-Zuordnung). Braucht die Server-Anmeldung des Plugins.
-/// Bei automatischen Aktualisierungen lädt er nur, wenn das in den Einstellungen eingeschaltet ist.
+/// Bei automatischen Aktualisierungen lädt er nur, wenn das in den Einstellungen eingeschaltet ist. Über eine Anfrage antwortet
+/// er nur Admins: Jellyfin fragt die Bildanbieter für jeden angemeldeten Benutzer ab, übernehmen dürfen aber nur Admins – sonst
+/// könnte jedes Konto ThePosterDB über die Anmeldung des Servers abfragen lassen und bekäme signierte Links auf Originale.
 /// </summary>
 public sealed class TpdbImageProvider : IRemoteImageProvider, IHasOrder
 {
@@ -28,6 +31,7 @@ public sealed class TpdbImageProvider : IRemoteImageProvider, IHasOrder
     private readonly TitleChoices _choices;
     private readonly SeasonMaps _maps;
     private readonly ImageLinks _links;
+    private readonly IHttpContextAccessor _http;
     private readonly ILogger<TpdbImageProvider> _logger;
 
     /// <summary>
@@ -38,9 +42,11 @@ public sealed class TpdbImageProvider : IRemoteImageProvider, IHasOrder
     /// <param name="choices">Die von Hand gewählten Titel.</param>
     /// <param name="maps">Die gespeicherten Staffel-Zuordnungen.</param>
     /// <param name="links">Die signierten Links auf die Originale.</param>
+    /// <param name="http">Die laufende Anfrage (wer fragt).</param>
     /// <param name="logger">Der Logger.</param>
-    public TpdbImageProvider(TpdbClient tpdb, Origins origins, TitleChoices choices, SeasonMaps maps, ImageLinks links, ILogger<TpdbImageProvider> logger)
+    public TpdbImageProvider(TpdbClient tpdb, Origins origins, TitleChoices choices, SeasonMaps maps, ImageLinks links, IHttpContextAccessor http, ILogger<TpdbImageProvider> logger)
     {
+        _http = http;
         _tpdb = tpdb;
         _origins = origins;
         _choices = choices;
@@ -69,6 +75,13 @@ public sealed class TpdbImageProvider : IRemoteImageProvider, IHasOrder
         ArgumentNullException.ThrowIfNull(item);
         var s = _tpdb.Session;
         if (s.LoggedInAs is null || item is Season { IndexNumber: null })
+        {
+            return [];
+        }
+
+        // Aus einer Anfrage heraus nur für Admins (Rolle „Administrator“ haben Admins und API-Schlüssel); ohne Anfrage –
+        // automatische Aktualisierung, geplante Aufgabe – wie bisher.
+        if (_http.HttpContext is { } ctx && !ctx.User.IsInRole("Administrator"))
         {
             return [];
         }

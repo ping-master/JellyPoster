@@ -13,15 +13,17 @@ namespace Jellyfin.Plugin.JellyPoster;
 /// <param name="Page">Die Seite der Titelseite, auf der das Poster steht.</param>
 /// <param name="PosterId">Die Poster-ID.</param>
 /// <param name="Expires">Der Ablauf des Links in Unix-Sekunden.</param>
-internal sealed record ImageLink(Guid ItemId, string TitleId, string? Season, int Page, string PosterId, long Expires)
+/// <param name="Preview">Das Vorschaubild auf dem ThePosterDB-CDN (Parameter <c>v</c>, mitsigniert); <c>null</c> = keins.</param>
+internal sealed record ImageLink(Guid ItemId, string TitleId, string? Season, int Page, string PosterId, long Expires, string? Preview = null)
 {
     /// <summary>
-    /// Holt den Text, über den die Signatur gebildet wird.
+    /// Holt den Text, über den die Signatur gebildet wird – mit dem Vorschaubild, damit der Link nur genau diese Vorschau holt.
     /// </summary>
-    public string Payload => string.Create(CultureInfo.InvariantCulture, $"{ItemId:N}|{TitleId}|{Season}|{Page}|{PosterId}|{Expires}");
+    public string Payload => string.Create(CultureInfo.InvariantCulture, $"{ItemId:N}|{TitleId}|{Season}|{Page}|{PosterId}|{Expires}")
+                             + (Preview is null ? string.Empty : "|" + Preview);
 
     /// <summary>
-    /// Holt die Abfrage-Parameter des Links (ohne Signatur).
+    /// Holt die Abfrage-Parameter des Links (ohne Signatur und Vorschaubild).
     /// </summary>
     public string Query => string.Create(CultureInfo.InvariantCulture, $"i={ItemId:N}&t={TitleId}&s={Season}&p={Page}&id={PosterId}&x={Expires}");
 
@@ -42,6 +44,7 @@ internal sealed record ImageLink(Guid ItemId, string TitleId, string? Season, in
         link = null;
         signature = Value(query, "sig");
         var season = Value(query, "s");
+        var preview = Value(query, "v");
         if (!Guid.TryParseExact(Value(query, "i"), "N", out var itemId)
             || !TpdbClient.IsId(Value(query, "t"))
             || !TpdbClient.IsId(Value(query, "id"))
@@ -53,7 +56,7 @@ internal sealed record ImageLink(Guid ItemId, string TitleId, string? Season, in
             return false;
         }
 
-        link = new ImageLink(itemId, Value(query, "t"), season.Length > 0 ? season : null, page, Value(query, "id"), expires);
+        link = new ImageLink(itemId, Value(query, "t"), season.Length > 0 ? season : null, page, Value(query, "id"), expires, preview.Length > 0 ? preview : null);
         return true;
     }
 

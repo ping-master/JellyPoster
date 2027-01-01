@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Text.Json;
+using System.Net;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Model.Tasks;
@@ -121,11 +121,13 @@ public class NewSeasonsTask : IScheduledTask
                 cancellationToken.ThrowIfCancellationRequested();
                 progress.Report(20 + (80.0 * done++ / open.Count));
                 var wait = fresh ? TimeSpan.FromDays(7) : TimeSpan.FromDays(30);
-                if (lookups.TryGetValue(g.Item.Id, out var last) && DateTime.UtcNow - last < wait)
+                var had = lookups.TryGetValue(g.Item.Id, out var last);
+                if (had && DateTime.UtcNow - last < wait)
                 {
                     continue;
                 }
 
+                // Vor dem Nachsehen vermerken: Titel, die dauerhaft scheitern, sollen ThePosterDB nicht bei jedem Lauf belasten.
                 lookups[g.Item.Id] = DateTime.UtcNow;
                 SaveLookups(lookups);
                 try
@@ -135,9 +137,21 @@ public class NewSeasonsTask : IScheduledTask
                 catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
                 {
                     _logger.GapLookupFailed(ex, g.Item.Name);
-                    if (session.LoggedInAs is null)
+                    if (session.LoggedInAs is null || IsUnavailable(ex))
                     {
-                        break;   // Sitzung abgelaufen
+                        // Sitzung abgelaufen bzw. ThePosterDB gerade nicht verfügbar (bremst, Störung, nicht erreichbar): nicht als
+                        // nachgesehen zählen und aufhören – der nächste Lauf versucht diese und die folgenden Titel wieder.
+                        if (had)
+                        {
+                            lookups[g.Item.Id] = last;
+                        }
+                        else
+                        {
+                            lookups.Remove(g.Item.Id);
+                        }
+
+                        SaveLookups(lookups);
+                        break;
                     }
                 }
             }
@@ -167,25 +181,13 @@ public class NewSeasonsTask : IScheduledTask
         _logger.MissingApplied(applied);
     }
 
-    private static Dictionary<Guid, DateTime> LoadLookups()
-    {
-        try
-        {
-            return File.Exists(LookupFile) ? JsonSerializer.Deserialize<Dictionary<Guid, DateTime>>(File.ReadAllText(LookupFile)) ?? [] : [];
-        }
-        catch (JsonException)
-        {
-            return [];
-        }
-    }
+    private static void SaveLookups(Dictionary<Guid, DateTime> d) => StateFile.Save(LookupFile, d);
 
-    private static void SaveLookups(Dictionary<Guid, DateTime> d)
-    {
-        Directory.CreateDirectory(AppliedState.DataDir);
-        var tmp = LookupFile + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(d));
-        File.Move(tmp, LookupFile, true);
-    }
+    // Fehler, die nicht am Titel liegen: keine Antwort, 429, 403 (Cloudflare) oder 5xx. Ein 404 o. Ä. gehört zum Titel.
+    private static bool IsUnavailable(Exception ex) =>
+        ex is HttpRequestException { StatusCode: null or HttpStatusCode.TooManyRequests or HttpStatusCode.Forbidden or >= HttpStatusCode.InternalServerError };
+
+    private Dictionary<Guid, DateTime> LoadLookups() => StateFile.Load<Dictionary<Guid, DateTime>>(LookupFile, _logger) ?? [];
 
     // Je fehlendem Element die passende ThePosterDB-Seite öffnen (Staffel per Filter „?season=N“ – bei abweichender Zählung
     // über die gespeicherte Zuordnung –, Serien-/Sammlungsposter auf der Titelseite, Filme auf ihrer eigenen Seite), dort das
