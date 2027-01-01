@@ -22,8 +22,8 @@
 # server version. Run it again after a Jellyfin update.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION=1.4.5.0
-CHANGELOG="1.4.5.0: Security and robustness fixes: preview images are only fetched for addresses the plugin handed out itself, the ThePosterDB image source answers administrators only, a weekly task keeps the caches small, saved data keeps a backup copy, and the ThePosterDB account name no longer appears in the log."
+VERSION=1.4.5.1
+CHANGELOG="1.4.5.1: The default browser identification now follows the current stable Chrome version at build time (it was fixed to an outdated one); a custom user agent in the settings still takes precedence."
 JELLYFIN_CONTAINER="${JELLYFIN_CONTAINER:-jellyfin}"
 JELLYFIN_URL="${JELLYFIN_URL:-http://127.0.0.1:8096}"
 OWNER="${OWNER:-ping-master}"
