@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/ping-master/JellyPoster/main/assets/jellyfin-plugin-jellyposter.png",
     "versions": [
       {
+        "version": "1.4.5.1",
+        "changelog": "1.4.5.1: The default browser identification now follows the current stable Chrome version at build time (it was fixed to an outdated one); a custom user agent in the settings still takes precedence.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/ping-master/JellyPoster/releases/download/v1.4.5.1/jellyposter_1.4.5.1.zip",
+        "checksum": "848a4d7fe66322cf07c9612a3b1c7338",
+        "timestamp": "2027-01-01T12:57:18Z"
+      },
+      {
         "version": "1.4.5.0",
         "changelog": "1.4.5.0: Security and robustness fixes: preview images are only fetched for addresses the plugin handed out itself, the ThePosterDB image source answers administrators only, a weekly task keeps the caches small, saved data keeps a backup copy, and the ThePosterDB account name no longer appears in the log.",
         "targetAbi": "12.4.0.0",
