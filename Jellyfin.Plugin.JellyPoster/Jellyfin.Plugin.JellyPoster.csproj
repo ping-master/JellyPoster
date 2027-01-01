@@ -15,6 +15,12 @@
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
+  <!-- Chrome-Hauptversion der Vorgabe-Kennung (TpdbClient.DefaultUserAgent): build.sh ermittelt die aktuelle stabile und gibt
+       sie als -p:ChromeMajor=NNN mit. Ohne sie (z. B. Bau aus der IDE) gilt TpdbClient.FallbackChromeMajor. -->
+  <ItemGroup Condition="'$(ChromeMajor)' != ''">
+    <AssemblyMetadata Include="ChromeMajor" Value="$(ChromeMajor)" />
+  </ItemGroup>
+
   <!-- Code-Analyse wie im Jellyfin-Server/der Plugin-Vorlage, aber strenger (.editorconfig): alle Regeln an, Warnung = Fehler,
        Dokumentation Pflicht. Die Analyzer-Pakete liegen in .nuget/ (build.sh holt sie einmal mit Netz, danach offline). -->
   <PropertyGroup>

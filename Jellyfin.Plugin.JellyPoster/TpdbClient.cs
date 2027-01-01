@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -22,9 +23,10 @@ public sealed class TpdbClient : IDisposable
     internal const string CdnPrefix = "https://images.theposterdb.com/";
 
     /// <summary>
-    /// Die Browser-Kennung, wenn in den Einstellungen keine eingetragen ist.
+    /// Die Chrome-Hauptversion der Vorgabe-Kennung, wenn der Bau keine gültige mitgibt. build.sh liest diesen Wert als Rückfall für
+    /// Bauten ohne Netz – ab und zu anheben.
     /// </summary>
-    internal const string DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+    internal const string FallbackChromeMajor = "159";
 
     // Vorschaubilder, die länger nicht gebraucht wurden, werden gelöscht; darüber hinaus höchstens so viel Platz (älteste zuerst).
     private const int PreviewKeepDays = 60;
@@ -73,6 +75,14 @@ public sealed class TpdbClient : IDisposable
     }
 
     /// <summary>
+    /// Holt die Browser-Kennung, wenn in den Einstellungen keine eingetragen ist: Chrome unter Windows in der Hauptversion, die
+    /// build.sh beim Bau als aktuelle stabile ermittelt und als AssemblyMetadata „ChromeMajor“ mitgegeben hat (veraltete
+    /// Chrome-Versionen gelten bei Cloudflare als Bot-Zeichen); fehlt sie oder ist sie ungültig, <see cref="FallbackChromeMajor"/>.
+    /// </summary>
+    internal static string DefaultUserAgent { get; } = ChromeUserAgent(
+        typeof(TpdbClient).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "ChromeMajor")?.Value);
+
+    /// <summary>
     /// Holt die eine ThePosterDB-Sitzung des Servers (eine Anmeldung pro Server, keine getrennten Logins).
     /// Sie gilt für alle Admins und für die geplante Aufgabe; die Cookies werden gespeichert, damit sie Neustarts überdauert.
     /// </summary>
@@ -102,6 +112,22 @@ public sealed class TpdbClient : IDisposable
     /// <param name="s">Der Text.</param>
     /// <returns><c>true</c>, wenn es eine ID ist.</returns>
     internal static bool IsId([NotNullWhen(true)] string? s) => s is not null && Digits.IsMatch(s);
+
+    /// <summary>
+    /// Bildet die Kennung eines Chrome unter Windows; nur eine Hauptversion aus 2–3 Ziffern ohne führende Null gilt, sonst
+    /// <see cref="FallbackChromeMajor"/>.
+    /// </summary>
+    /// <param name="major">Die Hauptversion, z. B. „143“, oder <c>null</c>.</param>
+    /// <returns>Die Kennung.</returns>
+    internal static string ChromeUserAgent(string? major)
+    {
+        if (major is null || major.Length is < 2 or > 3 || major[0] == '0' || !major.All(char.IsAsciiDigit))
+        {
+            major = FallbackChromeMajor;
+        }
+
+        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + major + ".0.0.0 Safari/537.36";
+    }
 
     /// <summary>
     /// Holt die Browser-Kennung aus den Einstellungen – oder die Vorgabe, wenn keine eingetragen oder die eingetragene kein gültiger

@@ -18,7 +18,8 @@ A build can be checked with one command, see [Testing](#testing).
 - Docker. The build runs inside the `mcr.microsoft.com/dotnet/sdk:10.0` image, so you do not need
   a .NET SDK on the host. Docker is needed for the build even if Jellyfin itself runs without it.
 - Bash and Python 3.
-- curl, unless you set `TARGET_ABI` yourself.
+- curl, to read the server version (unless you set `TARGET_ABI`) and the current Chrome version
+  (unless you set `CHROME_MAJOR`, see below).
 
 ## What the script does
 
@@ -32,15 +33,30 @@ A build can be checked with one command, see [Testing](#testing).
    `<JELLYFIN_URL>/System/Info/Public`, which needs no login, and uses it as `targetAbi`. A
    version with three parts gets `.0` appended. If `TARGET_ABI` is set, the server is not asked.
    If the server cannot be reached and `TARGET_ABI` is not set, the script stops with exit code 4.
-3. **Analyzer packages.** On the first run it restores the code analyzers into
+3. **Chrome version.** The plugin's default user agent is that of Chrome on Windows (see
+   [How it works](how-it-works.md#user-agent-and-headers)). An outdated Chrome version sent from a
+   server address is a common bot signal, so every build asks Google's version history
+   (`versionhistory.googleapis.com`) for the newest major version of Chrome on the stable channel
+   for Windows and builds it into the DLL. If `CHROME_MAJOR` is set, nothing is looked up. If the
+   lookup fails, for example without network access, the script prints a warning and goes on with
+   the fallback `FallbackChromeMajor` in `TpdbClient.cs`. It stops with exit code 5 if
+   `CHROME_MAJOR` is not a version number with two or three digits.
+4. **Analyzer packages.** On the first run it restores the code analyzers into
    `Jellyfin.Plugin.JellyPoster/.nuget/`. This step needs network access once. After that the
    build runs offline.
-4. **Translation check.** It runs `python3 tests/i18n_check.py` (see below).
-5. **Compile.** It deletes `out/` and builds the plugin in Release mode into `out/`, in a
+5. **Translation check.** It runs `python3 tests/i18n_check.py` (see below).
+6. **Compile.** It deletes `out/` and builds the plugin in Release mode into `out/`, in a
    container without network access. Only errors, warnings and the result line are printed.
-6. **Metadata.** It writes `out/meta.json` and copies the plugin image into `out/`.
+7. **Metadata.** It writes `out/meta.json` and copies the plugin image into `out/`.
 
-The last line of the output is `built: … (targetAbi <version>)`.
+The output names the Chrome version and where it came from, and its last line is
+`built: … (targetAbi <version>, Chrome <major version>)`.
+
+The Chrome version is stored in the DLL as the assembly metadata `ChromeMajor`, not in
+`meta.json`. Two builds of the same source give the same DLL only with the same Chrome version:
+to rebuild a release exactly, set `CHROME_MAJOR` to the version named in its build log. A user
+agent entered in the plugin settings ("User agent for ThePosterDB") still takes precedence over
+the built-in one.
 
 With `--install`, the script does not build. It copies `Jellyfin.Plugin.JellyPoster.dll`,
 `meta.json` and the image from `out/` into `<PLUGIN_DIR>/JellyPoster_<version>/`. The version is
@@ -56,6 +72,7 @@ read from `out/meta.json`.
 | `JELLYFIN_DLL_DIR` | A directory that holds the server DLLs, for example `/usr/lib/jellyfin/bin`. If set, nothing is copied from a container. | not set |
 | `JELLYFIN_URL` | Base URL of the running server. Only used to read the server version for `targetAbi`. | `http://127.0.0.1:8096` |
 | `TARGET_ABI` | Sets `targetAbi` directly, for example `12.4.0.0`. | not set |
+| `CHROME_MAJOR` | Chrome major version of the default user agent, for example `143`. If set, the current version is not looked up. Without it and without network, `FallbackChromeMajor` in `TpdbClient.cs` is used. | not set |
 | `PLUGIN_DIR` | Jellyfin's plugin directory on the host. Required for `--install`. | not set |
 | `OWNER` | Value of `owner` in `meta.json`. | `ping-master` |
 
@@ -156,7 +173,9 @@ without credentials in its checkout, because the build runs code from outside th
 2. It pulls the image `jellyfin/jellyfin:12.4` and creates a container named `jellyfin` from it,
    without starting it. `build.sh` copies the reference DLLs from this container.
 3. It runs `./build.sh` with `TARGET_ABI=12.4.0.0`, that is, the translation check and the strict
-   build.
+   build. The build looks up the current Chrome version, so every release carries the Chrome
+   version of its release day. The log names it. If the lookup fails, the run shows a warning
+   and the release is built with the fallback.
 4. It runs the smoke test, `./tests/smoke.sh`, and stops if a check fails. See [Testing](#testing).
 5. It stops if the version in `out/meta.json` does not match the tag.
 6. It hands on the DLL and `meta.json` to the second job.

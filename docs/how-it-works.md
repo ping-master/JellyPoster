@@ -140,10 +140,10 @@ versions that have been replaced since. Anything removed is loaded again when it
 
 ## User agent and headers
 
-The plugin sends an ordinary browser user agent, by default that of Chrome on Windows. You can
-change it under "Advanced" → "User agent for ThePosterDB" in the settings. It also sends the
-usual `Accept`, `Accept-Language` and `Referer` headers. It does not imitate client hints or TLS
-fingerprints.
+The plugin sends an ordinary browser user agent, by default that of Chrome on Windows, in the
+newest stable version at the time the plugin was built. You can change it under "Advanced" →
+"User agent for ThePosterDB" in the settings. It also sends the usual `Accept`,
+`Accept-Language` and `Referer` headers. It does not imitate client hints or TLS fingerprints.
 
 ## Applying, replacing, restoring
 

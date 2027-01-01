@@ -12,6 +12,8 @@
 #   JELLYFIN_DLL_DIR    alternatively a directory that holds the server DLLs (e.g. /usr/lib/jellyfin/bin); skips docker cp.
 #   JELLYFIN_URL        base URL of the running server, used to read its version for targetAbi (default: http://127.0.0.1:8096).
 #   TARGET_ABI          set targetAbi yourself instead of asking the server (e.g. 12.4.0.0).
+#   CHROME_MAJOR        Chrome major version of the default user agent (e.g. 143) instead of looking up the current stable one.
+#                       Without network the lookup fails and the build goes on with FallbackChromeMajor from TpdbClient.cs.
 #   PLUGIN_DIR          Jellyfin's plugin directory on the host; required for --install.
 #   OWNER               value of "owner" in meta.json (default: ping-master).
 #
@@ -73,6 +75,37 @@ if [[ -z "$ABI" ]]; then
 fi
 case "$ABI" in *.*.*.*) ;; *) ABI="$ABI.0" ;; esac
 
+# Chrome version of the default user agent (TpdbClient.DefaultUserAgent): an outdated Chrome from a server address counts as a
+# bot signal, so every build takes the current stable major version of Chrome for Windows from Google's version history.
+# CHROME_MAJOR sets it yourself, also to rebuild a release exactly (the build log names the version). If the lookup fails, the
+# build goes on with FallbackChromeMajor from TpdbClient.cs.
+CHROME_FALLBACK=$(sed -n 's/.*const string FallbackChromeMajor = "\([1-9][0-9]\{1,2\}\)";.*/\1/p' "$PROJECT/TpdbClient.cs")
+if [[ -z "$CHROME_FALLBACK" ]]; then
+    echo "Cannot read a valid FallbackChromeMajor from $PROJECT/TpdbClient.cs." >&2
+    exit 5
+fi
+CHROME="${CHROME_MAJOR:-}"
+if [[ -n "$CHROME" ]]; then
+    if [[ ! "$CHROME" =~ ^[1-9][0-9]{1,2}$ ]]; then
+        echo "CHROME_MAJOR must be a Chrome major version such as $CHROME_FALLBACK, not \"$CHROME\"." >&2
+        exit 5
+    fi
+    CHROME_FROM="set by CHROME_MAJOR"
+else
+    CHROME=$(curl -sSf --connect-timeout 5 --max-time 15 \
+        "https://versionhistory.googleapis.com/v1/chrome/platforms/win/channels/stable/versions?orderBy=version%20desc&pageSize=1" \
+        | python3 -c 'import json,sys; print(json.load(sys.stdin)["versions"][0]["version"].split(".")[0])' 2>/dev/null) || CHROME=""
+    if [[ "$CHROME" =~ ^[1-9][0-9]{1,2}$ ]]; then
+        CHROME_FROM="current stable version for Windows"
+    else
+        WARNING="Cannot look up the current Chrome version – using the fallback $CHROME_FALLBACK from TpdbClient.cs. Set CHROME_MAJOR to choose one."
+        if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo "::warning::$WARNING"; else echo "warning: $WARNING" >&2; fi
+        CHROME=$CHROME_FALLBACK
+        CHROME_FROM="fallback, lookup failed"
+    fi
+fi
+echo "Chrome version of the default user agent: $CHROME ($CHROME_FROM)"
+
 # The analyzer packages (StyleCop & Co.) live in $PROJECT/.nuget/ – fetched once with network access (NuGet also checks for
 # known vulnerabilities then); after that everything builds offline, which is why the audit is off for the build.
 if [[ ! -d "$PROJECT/.nuget/packages/stylecop.analyzers" ]]; then
@@ -86,7 +119,7 @@ python3 tests/i18n_check.py
 rm -rf out
 docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 \
     -v "$PWD":/src -w "/src/$PROJECT" "$SDK_IMAGE" \
-    dotnet build -c Release -o /src/out -p:Version="$VERSION" -p:NuGetAudit=false 2>&1 \
+    dotnet build -c Release -o /src/out -p:Version="$VERSION" -p:ChromeMajor="$CHROME" -p:NuGetAudit=false 2>&1 \
     | grep -E ' error | warning |Warning\(s\)|Error\(s\)|Build succeeded' | sed 's#/src/##' | sort -u
 test -f out/Jellyfin.Plugin.JellyPoster.dll
 
@@ -112,4 +145,4 @@ print(json.dumps({
 EOF
 # Catalog image (Jellyfin reads imagePath at startup; the path above is the one inside the official container)
 cp assets/jellyfin-plugin-jellyposter.png out/
-echo "built: out/Jellyfin.Plugin.JellyPoster.dll (targetAbi $ABI)"
+echo "built: out/Jellyfin.Plugin.JellyPoster.dll (targetAbi $ABI, Chrome $CHROME)"
